@@ -1,27 +1,32 @@
 (ns bb-flux.shell
-  "KISS unprivileged Babashka imperative shell (built-ins only, zero external deps).
-   Enforces single-flight locking (S1), non-mutating check sync (S3), atomic file
-   replacement (S5), corrupt-status diagnostics (S5), and incremental journaling (D4/S6)."
+  "KISS unprivileged Babashka imperative shell for Slices 01 & 02 (built-ins only).
+   Handles single-flight locking, non-mutating check sync, atomic writes, idempotent
+   user-scope enrollment, additive --no-upgrade Brewfile convergence, and manual checklists."
   (:require [babashka.fs :as fs]
             [babashka.process :as proc]
             [bb-flux.core :as core]
             [clojure.edn :as edn]
             [clojure.string :as str])
-  (:import [java.nio.channels FileChannel]
+  (:import [java.net InetAddress]
+           [java.nio.channels FileChannel]
            [java.nio.file Paths StandardOpenOption]
            [java.time Instant]))
 
 (defn now-iso [] (str (Instant/now)))
 
+(defn local-hostname []
+  (try (.getHostName (InetAddress/getLocalHost)) (catch Exception _ "localhost")))
+
+(defn default-home []
+  (or (System/getenv "HOME") (System/getProperty "user.home")))
+
 (defn expand-path [home-dir path-str]
-  (let [home (str/replace (str (or home-dir (System/getProperty "user.home"))) #"/+$" "")
+  (let [home (str/replace (str (or home-dir (default-home))) #"/+$" "")
         p    (str path-str)
         raw  (cond (= p "~") home (str/starts-with? p "~/") (str home "/" (subs p 2)) :else p)]
     (str (fs/normalize raw))))
 
-(defn atomic-spit!
-  "Write via same-dir temp file + atomic rename (handles 0444 read-only files & symlinks)."
-  [path content]
+(defn atomic-spit! [path content]
   (when (fs/directory? path)
     (throw (ex-info (str "target path is a directory: " path) {:path path})))
   (let [parent (fs/parent path)
@@ -30,6 +35,13 @@
     (spit tmp content)
     (try (fs/move tmp path {:replace-existing true :atomic-move true})
          (catch Exception _ (fs/move tmp path {:replace-existing true})))))
+
+(defn write-if-changed!
+  "Idempotent atomic file write; returns true iff content changed and was written."
+  [path content]
+  (if (and (fs/exists? path) (not (fs/directory? path)) (= (slurp (str path)) content))
+    false
+    (do (atomic-spit! path content) true)))
 
 (defn read-status [status-file]
   (if-not (fs/exists? status-file)
@@ -45,76 +57,100 @@
 (defn write-status! [status-file m]
   (atomic-spit! status-file (str (pr-str (core/normalize-status m)) "\n")))
 
-(defn with-machine-lock
-  "Kernel advisory lock for single-flight mutating reconciliation (S1 / @item-01-016)."
-  [lock-file f]
+(defn with-machine-lock [lock-file f]
   (when-let [p (fs/parent lock-file)] (fs/create-dirs p))
   (with-open [ch (FileChannel/open (Paths/get (str lock-file) (into-array String []))
                                    (into-array StandardOpenOption [StandardOpenOption/CREATE StandardOpenOption/WRITE]))]
-    (let [locked? (try (boolean (.tryLock ch))
-                       (catch IllegalStateException _ false))]
+    (let [locked? (try (boolean (.tryLock ch)) (catch IllegalStateException _ false))]
       (if locked?
         (f)
         {:exit 0 :outcome :skipped-locked :writes 0 :pruned []
          :output "[LOCKED   ] Another reconciliation is already running; skipping."}))))
 
-(defn- git [dir & args]
-  (let [r @(proc/process (into ["git"] args) {:dir (str dir) :out :string :err :string})]
+(defn- sh-run [dir cmd-vec]
+  (let [r @(proc/process cmd-vec {:dir (str dir) :out :string :err :string})]
     {:ok? (zero? (:exit r)) :out (str/trim (or (:out r) "")) :err (str/trim (or (:err r) (:out r) ""))}))
 
-(defn git-sync!
-  "Non-mutating FETCH_HEAD inspect in check mode (S3); strict --ff-only pull otherwise."
-  [repo-dir state-rel check?]
-  (let [f (git repo-dir "fetch" "origin" "main")]
+(defn git-sync! [repo-dir state-rel check?]
+  (let [f (sh-run repo-dir ["git" "fetch" "origin" "main"])]
     (cond
       (not (:ok? f)) {:ok? false :error (:err f)}
-      check?         (let [anc (git repo-dir "merge-base" "--is-ancestor" "HEAD" "FETCH_HEAD")
-                           rev (git repo-dir "rev-parse" "--short" "FETCH_HEAD")
-                           cat (git repo-dir "show" (str "FETCH_HEAD:" state-rel))]
+      check?         (let [anc (sh-run repo-dir ["git" "merge-base" "--is-ancestor" "HEAD" "FETCH_HEAD"])
+                           rev (sh-run repo-dir ["git" "rev-parse" "--short" "FETCH_HEAD"])
+                           cat (sh-run repo-dir ["git" "show" (str "FETCH_HEAD:" state-rel)])]
                        (cond
                          (not (:ok? anc)) {:ok? false :error "non-fast-forward update rejected"}
                          (not (:ok? rev)) {:ok? false :error (:err rev)}
                          (not (:ok? cat)) {:ok? false :error (:err cat)}
                          :else            {:ok? true :rev (:out rev) :catalog (edn/read-string (:out cat))}))
-      :else          (let [p   (git repo-dir "pull" "--ff-only" "origin" "main")
-                           rev (when (:ok? p) (git repo-dir "rev-parse" "--short" "HEAD"))]
+      :else          (let [p   (sh-run repo-dir ["git" "pull" "--ff-only" "origin" "main"])
+                           rev (when (:ok? p) (sh-run repo-dir ["git" "rev-parse" "--short" "HEAD"]))]
                        (cond
                          (not (:ok? p))   {:ok? false :error (:err p)}
                          (not (:ok? rev)) {:ok? false :error (:err rev)}
                          :else            {:ok? true :rev (:out rev)
                                            :catalog (edn/read-string (slurp (str (fs/path repo-dir state-rel))))})))))
 
-(defn resolve-opts [{:keys [fleet-name home-dir repo-dir state-rel status-file lock-file profile sync-fn now-fn] :as opts}]
-  (let [home  (str (fs/normalize (or home-dir (System/getProperty "user.home"))))
+(defn brew-converge!
+  "Additive, non-upgrading Brewfile convergence (never runs cleanup --force)."
+  [brewfile-path _brewfile-text]
+  (let [dir (str (fs/parent brewfile-path))
+        chk (sh-run dir ["brew" "bundle" "check" "--no-upgrade" (str "--file=" brewfile-path)])]
+    (if (:ok? chk)
+      {:ok? true :installed? false}
+      (let [inst (sh-run dir ["brew" "bundle" "install" "--no-upgrade" (str "--file=" brewfile-path)])]
+        (if (:ok? inst)
+          {:ok? true :installed? true}
+          {:ok? false :error (:err inst)})))))
+
+(defn- parse-env-int [s]
+  (when (and s (seq (str/trim s))) (Long/parseLong (str/trim s))))
+
+(defn resolve-opts
+  [{:keys [fleet-name home-dir repo-dir state-rel status-file lock-file profile hostname
+           drift-interval-seconds sync-fn pkg-fn now-fn] :as opts}]
+  (let [home  (str (fs/normalize (or home-dir (default-home))))
         paths (core/canonical-paths (or fleet-name (System/getenv "BB_FLUX_NAME") core/default-fleet-name) home)
         rdir  (or repo-dir (System/getenv "BB_FLUX_REPO") (str (fs/cwd)))
-        srel  (or state-rel "state.edn")]
+        srel  (or state-rel "state.edn")
+        lprof (when (fs/exists? (:profile-file paths)) (str/trim (slurp (:profile-file paths))))]
     (merge paths opts
            {:home-dir home :repo-dir rdir :state-rel srel
-            :status-file (or status-file (:status-file paths))
-            :lock-file   (or lock-file (:lock-file paths))
-            :profile     (keyword (or profile (System/getenv "BB_FLUX_PROFILE") "workstation"))
-            :sync-fn     (or sync-fn (fn [check?] (git-sync! rdir srel check?)))
-            :now-fn      (or now-fn now-iso)
-            :expand-fn   #(expand-path home %)})))
+            :status-file   (or status-file (:status-file paths))
+            :lock-file     (or lock-file (:lock-file paths))
+            :explicit-prof (or profile (System/getenv "BB_FLUX_PROFILE"))
+            :local-prof    lprof
+            :hostname      (or hostname (local-hostname))
+            :drift-interval-seconds (or drift-interval-seconds (parse-env-int (System/getenv "BB_FLUX_DRIFT_INTERVAL")))
+            :sync-fn       (or sync-fn (fn [check?] (git-sync! rdir srel check?)))
+            :pkg-fn        (or pkg-fn brew-converge!)
+            :now-fn        (or now-fn now-iso)
+            :expand-fn     #(expand-path home %)})))
+
+(defn- active-profile [{:keys [explicit-prof local-prof hostname]} catalog]
+  (core/resolve-profile {:explicit explicit-prof :local-profile local-prof
+                         :hostname hostname :hosts (:hosts catalog)}))
 
 (defn- snapshot-files [paths]
   (into {} (for [p paths]
              [p (cond (not (fs/exists? p)) ::core/absent (fs/directory? p) ::dir :else (slurp p))])))
 
-(defn- preview-text [{:keys [creates updates prunes]}]
+(defn- preview-text [{:keys [creates updates prunes]} brewfile-change brewfile-text]
   (let [lines (concat (map #(format "[%-9s] %-12s %s" "CREATE" "file" (:path %)) creates)
                       (map #(format "[%-9s] %-12s %s" "UPDATE" "file" (:path %)) updates)
-                      (map #(format "[%-9s] %-12s %s" "PRUNE"  "file" %) prunes))]
+                      (map #(format "[%-9s] %-12s %s" "PRUNE"  "file" %) prunes)
+                      (when brewfile-change
+                        [(format "[%-9s] %-12s %s" (name brewfile-change) "packages"
+                                 (str/join ", " (str/split-lines (str/trim brewfile-text))))]))]
     (if (seq lines) (str/join "\n" lines) "[NO-OP    ] No changes planned.")))
 
 (defn- persist-error! [status-file st event check?]
   (if check? st (doto (core/evolve st event) (->> (write-status! status-file)))))
 
-(defn- apply-convergence! [{:keys [status-file now-fn]} st {:keys [rev resolved orphans target-inv]}]
-  (let [paths  (concat (map :resolved resolved) orphans)
-        plan   (core/plan-file-actions resolved orphans (snapshot-files paths))
-        cur-st (atom st) writes (atom 0) pruned (atom []) logs (atom [])]
+(defn- apply-convergence! [{:keys [status-file brewfile pkg-fn now-fn]} st {:keys [rev files orphans target-inv brewfile-text]}]
+  (let [paths  (concat (map :resolved files) orphans)
+        plan   (core/plan-file-actions files orphans (snapshot-files paths))
+        cur-st (atom st) writes (atom 0) pruned (atom []) pkg-ran (atom false) logs (atom [])]
     (try
       (doseq [{:keys [path content]} (concat (:creates plan) (:updates plan))]
         (atomic-spit! path content)
@@ -129,9 +165,18 @@
           (swap! cur-st core/evolve {:type :journal-del :path p})
           (write-status! status-file @cur-st)
           (swap! logs conj (format "[%-9s] %-12s %s" "PRUNED" "file" p))))
+      (when brewfile-text
+        (when (write-if-changed! brewfile brewfile-text)
+          (swap! writes inc))
+        (let [pr (pkg-fn brewfile brewfile-text)]
+          (when-not (:ok? pr) (throw (ex-info (str "package convergence failed: " (:error pr)) pr)))
+          (when (:installed? pr)
+            (reset! pkg-ran true)
+            (swap! logs conj (format "[%-9s] %-12s %s" "APPLIED" "packages" brewfile)))))
       (let [final-st (core/evolve @cur-st {:type :reconciled :rev rev :inventory target-inv :now (now-fn)})]
         (write-status! status-file final-st)
-        {:exit 0 :outcome :reconciled :status final-st :writes @writes :pruned @pruned :plan plan
+        {:exit 0 :outcome :reconciled :status final-st :writes @writes :pruned @pruned
+         :packages-installed? @pkg-ran :brewfile brewfile-text :plan plan
          :output (if (seq @logs) (str/join "\n" @logs) (format "[OK       ] Reconciled revision %s (0 changes)" rev))})
       (catch Exception e
         (let [err (or (.getMessage e) (str e))
@@ -140,7 +185,7 @@
           {:exit 1 :outcome :failed :status fst :writes @writes :pruned @pruned :plan plan
            :output (str "[ERROR    ] " err)})))))
 
-(defn- run-reconcile! [{:keys [home-dir status-file profile force? check? sync-fn now-fn expand-fn] :as cfg}]
+(defn- run-reconcile! [{:keys [home-dir status-file brewfile force? check? sync-fn now-fn expand-fn drift-interval-seconds] :as cfg}]
   (let [{:keys [ok? status error]} (read-status status-file)]
     (cond
       (not ok?)
@@ -157,19 +202,54 @@
             {:exit 1 :outcome :sync-failed :writes 0 :pruned []
              :status (persist-error! status-file status {:type :sync-failed :now (now-fn) :error err} check?)
              :output (str "[ERROR    ] upstream sync failed: " err)})
-          (let [d (core/decide-after-sync status {:rev (:rev synced) :resources (or (:resources (:catalog synced)) [])
-                                                  :profile profile :force? force? :check? check?
-                                                  :home-dir home-dir :expand-fn expand-fn})]
+          (let [cat  (:catalog synced)
+                prof (active-profile cfg cat)
+                d    (core/decide-after-sync status {:rev (:rev synced) :resources (or (:resources cat) [])
+                                                     :profile prof :force? force? :check? check?
+                                                     :home-dir home-dir :expand-fn expand-fn
+                                                     :now (now-fn) :drift-interval-seconds drift-interval-seconds})]
             (case (:action d)
-              :refuse   {:exit 1 :outcome (:outcome d) :writes 0 :pruned []
+              :refuse   {:exit 1 :outcome (:outcome d) :writes 0 :pruned [] :profile prof
                          :status (persist-error! status-file status {:type :failed :rev (:rev d) :now (now-fn) :error (:error d)} check?)
                          :output (str "[ERROR    ] " (:error d))}
-              :no-op    {:exit 0 :outcome :no-op :status status :writes 0 :pruned []
+              :no-op    {:exit 0 :outcome :no-op :status status :writes 0 :pruned [] :profile prof
                          :output (format "[NO-OP    ] Already at revision %s" (:rev d))}
-              :preview  (let [paths (concat (map :resolved (:resolved d)) (:orphans d))
-                              plan  (core/plan-file-actions (:resolved d) (:orphans d) (snapshot-files paths))]
-                          {:exit 0 :outcome :preview :status status :writes 0 :pruned [] :plan plan :output (preview-text plan)})
-              :converge (apply-convergence! cfg status d))))))))
+              :preview  (let [paths    (concat (map :resolved (:files d)) (:orphans d))
+                              plan     (core/plan-file-actions (:files d) (:orphans d) (snapshot-files paths))
+                              bf       (:brewfile d)
+                              bf-cur   (when (fs/exists? brewfile) (slurp brewfile))
+                              bf-chg   (cond (nil? bf) nil (nil? bf-cur) :CREATE (not= bf bf-cur) :UPDATE :else nil)]
+                          {:exit 0 :outcome :preview :status status :writes 0 :pruned [] :profile prof
+                           :plan (assoc plan :brewfile-change bf-chg :brewfile bf)
+                           :output (preview-text plan bf-chg bf)})
+              :converge (assoc (apply-convergence! cfg status (assoc d :brewfile-text (:brewfile d))) :profile prof))))))))
+
+(defn enroll!
+  "Idempotent unprivileged machine enrollment (D2-5 / @item-02-001, @item-02-002)."
+  [opts]
+  (let [{:keys [state-dir profile-file scheduler-plist set-profile] :as cfg} (resolve-opts opts)
+        writes (atom 0)]
+    (when-not (fs/exists? state-dir) (fs/create-dirs state-dir))
+    (when set-profile
+      (when (write-if-changed! profile-file (str (name set-profile) "\n"))
+        (swap! writes inc)))
+    (let [plist (core/render-launchd-plist cfg)]
+      (when (write-if-changed! scheduler-plist plist)
+        (swap! writes inc)))
+    {:exit 0 :outcome :enrolled :writes @writes :paths (select-keys cfg [:fleet-name :working-copy :deploy-key :state-dir :scheduler-label :scheduler-plist])
+     :output (format "[ENROLLED ] %s -> %s (%d writes)" (:scheduler-label cfg) scheduler-plist @writes)}))
+
+(defn manual!
+  "Print manual checklist of elevated items for active profile (D2-3 / @item-02-006)."
+  [opts]
+  (let [{:keys [repo-dir state-rel] :as cfg} (resolve-opts opts)
+        cat   (or (:catalog opts) (edn/read-string (slurp (str (fs/path repo-dir state-rel)))))
+        prof  (active-profile cfg cat)
+        items (core/manual-checklist (or (:resources cat) []) prof)]
+    {:exit 0 :profile prof :items items
+     :output (if (seq items)
+               (str/join "\n" (map #(format "[MANUAL   ] %-8s %s" (name (or (:pkg-kind %) (:type %))) (or (:name %) (:path %))) items))
+               "[MANUAL   ] No elevated manual items declared for profile.")}))
 
 (defn status! [opts]
   (let [{:keys [ok? status error]} (read-status (:status-file (resolve-opts opts)))]
@@ -201,6 +281,8 @@
                 "status"    (status! {})
                 "suspend"   (suspend! {} true)
                 "resume"    (suspend! {} false)
-                {:exit 1 :output "Usage: bb [reconcile [--force] [--check] | check | status | suspend | resume]"})]
+                "enroll"    (enroll! {})
+                "manual"    (manual! {})
+                {:exit 1 :output "Usage: bb [reconcile [--force] [--check] | check | status | suspend | resume | enroll | manual]"})]
     (println (:output res))
     (when-not (zero? (:exit res)) (System/exit (:exit res)))))

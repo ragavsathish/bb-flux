@@ -1,34 +1,77 @@
 Feature: Bootstrap enrollment and fleet expansion
-  Planned slice extending Slice 01 with idempotent zero-state unprivileged
-  enrollment, consistent canonical fleet naming across operational surfaces,
-  multi-machine profile detection, and optional drift-interval convergence.
+  Extends Slice 01 with idempotent unprivileged machine enrollment, consistent
+  canonical fleet naming across operational surfaces, optional periodic drift
+  interval convergence, precedence-based multi-machine profile resolution, and
+  additive non-upgrading unprivileged package convergence with a manual
+  checklist for elevated items.
 
   Rule: Operational surfaces derive consistently from one canonical fleet identifier
 
     @item-02-001
     Scenario: Enrolling a machine aligns working copy, deploy credential, state store, and user scheduler label
-      Given a fresh machine with unprivileged user scope and canonical fleet identifier "fleet-ops"
+      Given a fresh machine in unprivileged user scope with canonical fleet identifier "fleet-ops"
       When machine bootstrap enrollment runs
-      Then the working copy path, deploy credential name, local state directory, and user background scheduler label all derive from "fleet-ops"
-      And no administrative elevation is requested
+      Then the working copy path, deploy credential path, local state directory, and user background scheduler definition all derive from "fleet-ops"
+      And the user background scheduler definition is written inside user scope without requesting elevation
 
     @item-02-002
     Scenario: Repeating machine bootstrap enrollment is strictly idempotent
       Given a machine already enrolled with canonical fleet identifier "fleet-ops"
       When machine bootstrap enrollment runs a second time
-      Then existing working copy, deploy credential reference, and user scheduler registration remain intact with zero duplicates
+      Then the second enrollment performs zero file mutations
+      And existing state directory and user scheduler definition remain intact with zero duplicates
 
   Rule: Drift interval and multi-machine profiles extend steady-state reconciliation
 
     @item-02-003
     Scenario: Drift interval triggers convergence even when revision has not changed
       Given a ready machine at revision "rev-101" with a configured drift interval of 24 hours
-      And 25 hours have elapsed since the last reconciliation
-      When reconciliation runs without force
-      Then reconciliation re-converges declared resources to repair any local drift
+      And managed file "shell-aliases" was modified locally on disk
+      When reconciliation runs without force after 12 hours have elapsed
+      Then reconciliation reports a no-op for revision "rev-101"
+      When reconciliation runs without force after 25 hours have elapsed
+      Then reconciliation re-converges declared resources and restores "shell-aliases"
 
     @item-02-004
-    Scenario: Machine detects its active profile from declared fleet rules
-      Given a catalog mapping host identity to machine profiles "workstation" and "compact"
-      When a machine resolves its active profile during reconciliation
-      Then it selects only the resources declared for its resolved profile
+    Scenario: Machine resolves its active profile by deterministic precedence
+      Given a catalog mapping host "compact-host" to profile "compact" and host "primary-host" to profile "workstation"
+      When profile resolution runs for host "compact-host" with no local override
+      Then the resolved profile is "compact"
+      When a local machine profile file sets "workstation"
+      Then the resolved profile is "workstation"
+      When an explicit invocation override sets "compact"
+      Then the resolved profile is "compact"
+
+  Rule: Unprivileged package declarations converge additively while elevated packages remain manual
+
+    @item-02-005
+    Scenario: Unprivileged package declarations generate a deterministic profile-filtered manifest and converge additively
+      Given a fresh machine with active profile "compact"
+      And the desired-state catalog declares package source "core-tap" and package "fast-search" for profiles "workstation,compact"
+      And the catalog declares desktop package "workstation-term" for profile "workstation" only
+      When reconciliation runs
+      Then the generated package manifest contains only "core-tap" and "fast-search" in deterministic order
+      And package convergence runs in additive non-upgrading mode without removing ad-hoc operator packages
+      And status reports ready as true
+
+    @item-02-006
+    Scenario: Elevated package declarations are refused from unattended automation and surfaced in a manual checklist
+      Given a desired-state catalog declaring an unprivileged package "fast-search" and an elevated package "kernel-driver" for profile "workstation"
+      When reconciliation runs for profile "workstation"
+      Then reconciliation exits with failure refusing administrative elevation before mutating disk or installing packages
+      When the operator requests the manual checklist for profile "workstation"
+      Then the manual checklist lists "kernel-driver" and excludes "fast-search"
+
+    @item-02-007
+    Scenario: Repeating forced package convergence when already satisfied performs zero package installs
+      Given a machine whose declared packages for profile "compact" are already satisfied
+      When forced reconciliation runs against the same revision
+      Then package convergence detects all declared packages are satisfied and skips installation
+
+    @item-02-008
+    Scenario: Check mode previews planned package manifest changes without running the package manager or mutating disk
+      Given a ready machine at revision "rev-101" with active profile "compact"
+      And the upstream desired-state catalog at revision "rev-102" adds unprivileged package "fast-search"
+      When reconciliation runs in check mode
+      Then check output reports the planned package manifest change including "fast-search"
+      And the package manager is not invoked and persisted status remains at revision "rev-101"

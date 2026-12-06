@@ -1,10 +1,10 @@
 {:paths ["src" "test"]
  :tasks
- {reconcile {:doc      "Pull main and reconcile if revision changed (supports --force and --check)"
+ {reconcile {:doc      "Pull main and reconcile if revision changed or drift interval expired (--force, --check)"
              :requires ([bb-flux.shell :as shell])
              :task     (apply shell/-main "reconcile" *command-line-args*)}
 
-  check     {:doc      "Non-destructive preview of planned file writes and orphan prunes"
+  check     {:doc      "Non-destructive preview of planned file writes, orphan prunes, and Brewfile changes"
              :requires ([bb-flux.shell :as shell])
              :task     (shell/-main "check")}
 
@@ -20,9 +20,20 @@
              :requires ([bb-flux.shell :as shell])
              :task     (shell/-main "resume")}
 
-  test      {:doc      "Run Slice 01 acceptance test suite (@item-01-001..@item-01-015)"
+  enroll    {:doc      "Idempotently enroll user-scope state dir and LaunchAgent plist (no sudo)"
+             :requires ([bb-flux.shell :as shell])
+             :task     (shell/-main "enroll")}
+
+  manual    {:doc      "Show elevated/manual-only checklist for the active profile (Q9)"
+             :requires ([bb-flux.shell :as shell])
+             :task     (shell/-main "manual")}
+
+  test      {:doc      "Run Slice 01 + Slice 02 acceptance test suites (@item-01-001..018, @item-02-001..008)"
              :requires ([clojure.test :as t]
-                        [bb-flux.reconciliation-core-test])
-             :task     (let [{:keys [fail error]} (t/run-tests 'bb-flux.reconciliation-core-test)]
+                        [bb-flux.reconciliation-core-test]
+                        [bb-flux.bootstrap-fleet-test])
+             :task     (let [{:keys [fail error]}
+                             (t/run-tests 'bb-flux.reconciliation-core-test
+                                          'bb-flux.bootstrap-fleet-test)]
                          (when (pos? (+ fail error))
                            (System/exit 1)))}}}

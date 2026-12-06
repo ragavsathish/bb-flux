@@ -18,14 +18,15 @@ Enforced stack-free by [`harness/check-docs.sh`](harness/check-docs.sh):
   [`docs/architecture/event-model.md`](docs/architecture/event-model.md), and
   [`docs/architecture/c4-architecture.md`](docs/architecture/c4-architecture.md)
   — Stack-free Event Storming, Process-Level Event Model, and C1–C3 C4 views.
-- [`specs/reconciliation-core.allium`](specs/reconciliation-core.allium) —
-  Open-standard Allium 3 behavioral model for Slice 01.
+- [`specs/reconciliation-core.allium`](specs/reconciliation-core.allium) and
+  [`specs/bootstrap-fleet.allium`](specs/bootstrap-fleet.allium) — Open-standard
+  Allium 3 behavioral models for Slices 01 & 02.
 - [`docs/plan/01-reconciliation-core/`](docs/plan/01-reconciliation-core/plan.md)
-  — Slice 01 (`ready-for-development`): `plan.md`, `decisions.md` (`D1`–`D6`),
+  — Slice 01 (`ready-for-development`): `plan.md`, `decisions.md` (`D1`–`D7`),
   `spec.feature` (`@item-01-001`–`@item-01-018`), and tickets.
 - [`docs/plan/02-bootstrap-enrollment-and-fleet/`](docs/plan/02-bootstrap-enrollment-and-fleet/plan.md)
-  — Slice 02 (`planned`): deferred bootstrap enrollment, drift interval,
-  additional unprivileged resource kinds, and multi-host profile detection.
+  — Slice 02 (`ready-for-development`): `plan.md`, `decisions.md`
+  (`D2-1`–`D2-5`), `spec.feature` (`@item-02-001`–`@item-02-008`).
 
 ## 2. Technical Discovery (Stack-Specific, Disposable)
 
@@ -49,18 +50,22 @@ Strictly outside the domain firewall under [`spikes/`](spikes/README.md):
   — Runnable spike proving startup floors, atomic journaling inventory, and
   deterministic `Brewfile` generation with `Q9` pre-flight elevation refusal.
 
-## 3. Slice 01 Implementation (`impl/` — Disposable Build Product)
+## 3. Slices 01 + 02 Implementation (`impl/` — Disposable Build Product)
 
 - [`impl/src/bb_flux/core.clj`](impl/src/bb_flux/core.clj) — Pure portable
-  Clojure functional core (`bb` and JVM `clj` compatible, zero external deps).
+  Clojure functional core + declarative DSL (`catalog`, `hosts`, `profile`,
+  `file`, `tap`, `pkg`, `cask`; `bb` and JVM `clj` compatible, zero external
+  deps).
 - [`impl/src/bb_flux/shell.clj`](impl/src/bb_flux/shell.clj) — Unprivileged
-  Babashka imperative shell (built-ins only: `babashka.fs`, `babashka.process`,
-  `clojure.edn`, atomic `status.edn` writes, journaling inventory).
+  Babashka imperative shell (built-ins only: single-flight lock, non-mutating
+  check sync, atomic writes, idempotent `enroll`, additive `--no-upgrade`
+  `Brewfile` adapter, and `manual` checklist).
 - [`impl/bb.edn`](impl/bb.edn) — CLI tasks (`reconcile`, `check`, `status`,
-  `suspend`, `resume`, `test`).
+  `suspend`, `resume`, `enroll`, `manual`, `test`).
 - [`impl/test/bb_flux/reconciliation_core_test.clj`](impl/test/bb_flux/reconciliation_core_test.clj)
-  — 1-to-1 acceptance tests covering `@item-01-001`–`@item-01-018` against real
-  isolated git repositories.
+  & [`impl/test/bb_flux/bootstrap_fleet_test.clj`](impl/test/bb_flux/bootstrap_fleet_test.clj)
+  — 1-to-1 acceptance tests covering all 26 scenarios (`@item-01-001`–`018` and
+  `@item-02-001`–`008`).
 
 ## Verify Everything Offline
 

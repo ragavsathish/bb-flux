@@ -304,7 +304,7 @@
         (is (= 1 (:exit r)))
         (is (= :refused-duplicate (:outcome r)))
         (is (= rev1 (get-in r [:status :last-applied-rev]))))
-      (publish! env {:resources [{:type :package :path "~/.config/x" :profiles #{:workstation}}]} "bad-kind")
+      (publish! env {:resources [{:type :service :path "~/.config/x" :profiles #{:workstation}}]} "bad-kind")
       (let [r2 (shell/reconcile! (:opts env))]
         (is (= 1 (:exit r2)))
         (is (= :refused-catalog (:outcome r2)))))))

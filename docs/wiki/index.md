@@ -36,11 +36,14 @@ operating system it is built.
 - [Big-Picture Event Storming](../architecture/event-storming.md),
   [Process-Level Event Model](../architecture/event-model.md), and
   [C4 Architecture Views](../architecture/c4-architecture.md)
-- Formal behavioral model: [`specs/reconciliation-core.allium`](../../specs/reconciliation-core.allium)
+- Formal behavioral models:
+  [`specs/reconciliation-core.allium`](../../specs/reconciliation-core.allium),
+  [`specs/bootstrap-fleet.allium`](../../specs/bootstrap-fleet.allium)
 - **Slice 01 (`ready-for-development`):**
   [`01-reconciliation-core`](../plan/01-reconciliation-core/plan.md)
   ([`spec.feature`](../plan/01-reconciliation-core/spec.feature),
   [`decisions.md`](../plan/01-reconciliation-core/decisions.md))
-- **Slice 02 (`planned`):**
+- **Slice 02 (`ready-for-development`):**
   [`02-bootstrap-enrollment-and-fleet`](../plan/02-bootstrap-enrollment-and-fleet/plan.md)
-  ([`spec.feature`](../plan/02-bootstrap-enrollment-and-fleet/spec.feature))
+  ([`spec.feature`](../plan/02-bootstrap-enrollment-and-fleet/spec.feature),
+  [`decisions.md`](../plan/02-bootstrap-enrollment-and-fleet/decisions.md))

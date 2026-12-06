@@ -1,0 +1,68 @@
+-- Allium 3 Behavioral Specification: Bootstrap Enrollment & Fleet Expansion (Slice 02)
+-- Grounded in:
+--   docs/plan/02-bootstrap-enrollment-and-fleet/plan.md
+--   docs/plan/02-bootstrap-enrollment-and-fleet/decisions.md
+--   specs/reconciliation-core.allium
+
+domain BootstrapFleet extends ReconciliationCore
+
+value PackageDeclaration {
+  kind: package
+  package_role: { source, cli, app }
+  name: Text
+  profiles: Set<ProfileName>
+  requires_elevation: Bool = false
+}
+
+value FleetProfilePolicy {
+  hosts: Map<Hostname, ProfileName>
+  default_profile: ProfileName = workstation
+}
+
+invariant PackageConvergenceIsAdditiveAndNonUpgrading {
+  -- Per D2-3 (@item-02-005): unattended convergence never removes ad-hoc packages
+  -- and never triggers implicit upgrades
+  on package_converge:
+    upgrade_existing = false
+    and prune_unmanaged_packages = false
+}
+
+invariant EnrollmentIsUnprivilegedAndIdempotent {
+  -- Per D2-5 (@item-02-001, @item-02-002): enrollment writes only inside user_home
+  -- and performs zero writes when re-run against identical configuration
+  enroll(enroll(machine, fleet_id), fleet_id) = enroll(machine, fleet_id)
+}
+
+function ResolveProfile(
+  explicit_override: Optional<ProfileName>,
+  local_profile_file: Optional<ProfileName>,
+  hostname: Hostname,
+  policy: FleetProfilePolicy
+) -> ProfileName {
+  -- Precedence (@item-02-004): explicit > local file > catalog host map > default
+  ensures result = coalesce(
+    explicit_override,
+    local_profile_file,
+    lookup(policy.hosts, hostname),
+    policy.default_profile
+  )
+}
+
+function DriftExpired(
+  last_reconcile: Optional<Timestamp>,
+  now: Timestamp,
+  drift_interval_seconds: Optional<Integer>
+) -> Bool {
+  -- Per D2-2 (@item-02-003): positive interval forces convergence once elapsed
+  ensures result = (
+    drift_interval_seconds != none
+    and drift_interval_seconds > 0
+    and last_reconcile != none
+    and (now - last_reconcile) >= drift_interval_seconds
+  )
+}
+
+command ManualChecklist(catalog: CatalogSnapshot, active_profile: ProfileName) -> List<ResourceDeclaration> {
+  -- Per D2-3 (@item-02-006): surfaces matched elevated items for manual execution
+  ensures result = filter(catalog.resources, r => active_profile in r.profiles and r.requires_elevation)
+}

@@ -1,7 +1,15 @@
-;; Example Slice 01 desired-state catalog (unprivileged user-space files only).
-;; Copy or point BB_FLUX_REPO to your desired-state working copy containing state.edn.
-{:resources
- [{:id       "shell-aliases"
+;; Example Slices 01 + 02 desired-state catalog (plain EDN output of bb-flux.core DSL).
+;; All automated entries run strictly unprivileged (Q9); elevated items are refused
+;; unattended and printed by `bb manual`.
+{:hosts {"macbook-pro" :workstation
+         "mac-mini"    :compact}
+ :resources
+ [{:type :package :pkg-kind :tap  :name "borkdude/brew"          :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "borkdude/brew/babashka" :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "ripgrep"                :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "ghostty"                :profiles #{:workstation}}
+
+  {:id       "shell-aliases"
    :type     :file
    :path     "~/.config/bb-flux/aliases.sh"
    :profiles #{:workstation :compact}
