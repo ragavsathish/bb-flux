@@ -1,0 +1,179 @@
+;; Lean OTS Risk Register (EDN representation) — Technical Discovery
+;; Inspiration only (not a formal regulatory filing): modeled after
+;; spikes/ots-risk.schema.json and scope-impact/rdm (risk.allium).
+;; Canonical JSON twin: spikes/ots-risk-register.json
+;; Verified for 1-to-1 parity by: python3 spikes/validate-ots-risks.py
+
+{:schema-version "scope-impact-rdm-ots/1.0"
+ :policy-id      "RMP-OTS-001"
+ :policy-status  :proposed
+
+ :risk-policy
+ {:severities    [:critical :serious :minor :negligible]
+  :probabilities [:rare :unlikely :possible :likely]
+  :levels        {:critical   [:medium :high :high :block]
+                  :serious    [:low :medium :high :high]
+                  :minor      [:low :low :medium :medium]
+                  :negligible [:low :low :low :low]}
+  :acceptability {:low    :acceptable
+                  :medium :justify
+                  :high   :justify
+                  :block  :unacceptable}}
+
+ :ots-inventory
+ [{:id               "OTS-01"
+   :name             "Babashka (bb)"
+   :role             "Primary unprivileged reconciler runtime (built-in namespaces only)"
+   :license          "EPL-1.0"
+   :privilege-scope  :unprivileged
+   :pinning-strategy "Zero external runtime :deps or pods; release binary verified via Homebrew or SHA-256"
+   :exit-path        "Pure Clojure core namespaces execute identically on JVM clj (OTS-02)"
+   :disposition      :accept-with-controls}
+
+  {:id               "OTS-02"
+   :name             "Clojure CLI (clj)"
+   :role             "Fallback runtime and optional test/REPL runner (not used for periodic ticks)"
+   :license          "EPL-1.0"
+   :privilege-scope  :unprivileged
+   :pinning-strategy "Official release; no runtime deps for core"
+   :exit-path        "Standard JVM Clojure"
+   :disposition      :defer}
+
+  {:id               "OTS-03"
+   :name             "Homebrew + Brewfile (brew bundle)"
+   :role             "Delegated unprivileged macOS package & .app cask adapter"
+   :license          "BSD-2-Clause"
+   :privilege-scope  :mixed
+   :pinning-strategy "Generated per-profile Brewfile, --no-upgrade in unattended mode, explicit tap allowlist"
+   :exit-path        "Plain declarative package list portable to mise/apt/dnf"
+   :disposition      :accept-with-controls}
+
+  {:id               "OTS-04"
+   :name             "mise + mise bootstrap"
+   :role             "Alternative all-in-one reconciler / optional locked runtime manager"
+   :license          "MIT"
+   :privilege-scope  :unprivileged
+   :pinning-strategy "If adopted for runtimes only: mise.lock --locked, disable unattended self-update"
+   :exit-path        "Replace mise.toml runtime pins with Brewfile or native installers"
+   :disposition      :defer}
+
+  {:id               "OTS-05"
+   :name             "chezmoi"
+   :role             "Alternative dotfile manager"
+   :license          "MIT"
+   :privilege-scope  :unprivileged
+   :pinning-strategy "Single static Go binary"
+   :exit-path        "Render templates back to plain managed files"
+   :disposition      :defer}
+
+  {:id               "OTS-06"
+   :name             "nix-darwin + home-manager"
+   :role             "Alternative hermetic macOS system configuration"
+   :license          "MIT"
+   :privilege-scope  :elevated
+   :pinning-strategy "flake.lock"
+   :exit-path        "Remove /nix store and migrate to Homebrew + user files"
+   :disposition      :reject}]
+
+ :register
+ {:id     "RMF-OTS-001"
+  :title  "Lean OTS risk register (Technical Discovery)"
+  :kind   :risk
+  :status :proposed
+  :risks
+  [{:id          "RISK-OTS-001"
+    :category    :safety
+    :ots-id      "OTS-01"
+    :hazard      "Babashka (bb) single-maintainer bus factor or broken upstream GraalVM native-image release."
+    :situation   "A fresh workstation cannot obtain a working bb binary after an OS or GraalVM release change."
+    :harm        "Machine bootstrap is blocked until the reconciler runtime is swapped."
+    :severity    :minor
+    :probability :unlikely
+    :controls    ["item-01-002" "item-01-003"]
+    :residual    {:probability :rare}
+    :status      :proposed}
+
+   {:id          "RISK-OTS-002"
+    :category    :security
+    :stride      :elevation-of-privilege
+    :ots-id      "OTS-03"
+    :hazard      "Homebrew .pkg-installer casks invoke the OS installer and demand interactive sudo."
+    :situation   "An unattended background user-scope LaunchAgent runs brew bundle on a profile declaring a .pkg cask without a TTY."
+    :harm        "Violates Q9 unprivileged boundary and causes persistent failed reconciliation blocking remaining user-space resources."
+    :severity    :minor
+    :probability :likely
+    :controls    ["item-01-013"]
+    :residual    {:probability :rare}
+    :status      :proposed}
+
+   {:id          "RISK-OTS-003"
+    :category    :safety
+    :ots-id      "OTS-03"
+    :hazard      "brew bundle cleanup --force operates globally across all Homebrew installs rather than reconciler-owned inventory."
+    :situation   "Unattended reconciliation uninstalls ad-hoc CLI tools installed interactively by the operator."
+    :harm        "Broken active development workflow and unexpected loss of local tooling."
+    :severity    :serious
+    :probability :possible
+    :controls    ["item-01-007"]
+    :residual    {:probability :rare}
+    :status      :proposed}
+
+   {:id          "RISK-OTS-004"
+    :category    :security
+    :stride      :tampering
+    :ots-id      "OTS-03"
+    :linked      ["RISK-OTS-005"]
+    :hazard      "Third-party Homebrew taps execute arbitrary Ruby formulae/casks outside homebrew/core review."
+    :situation   "A compromised third-party tap or surprise package update runs malicious install code in user scope with access to SSH keys and developer tokens."
+    :harm        "Workstation credential compromise or malware execution."
+    :severity    :critical
+    :probability :unlikely
+    :controls    ["item-01-006" "item-01-013"]
+    :residual    {:probability :rare}
+    :acceptance  {:by        "PENDING: Fleet Owner"
+                  :rationale "ALARP for Apple Silicon bootstrap when restricted to official notarized homebrew/core + homebrew/cask, minimal allowlisted taps, --no-upgrade, and read-only deploy keys; monitored by reviewing Brewfile tap diffs and Homebrew advisories."}
+    :status      :proposed}
+
+   {:id          "RISK-OTS-005"
+    :category    :security
+    :stride      :tampering
+    :ots-id      "OTS-03"
+    :linked      ["RISK-OTS-004"]
+    :hazard      "Pinning unattended package convergence to --no-upgrade suppresses automatic security patches."
+    :situation   "Installed Homebrew Cellar binaries accumulate publicly known CVEs over months if the operator never runs manual upgrades."
+    :harm        "Exploitation of a known local CLI or library CVE during routine development."
+    :severity    :serious
+    :probability :possible
+    :controls    ["item-01-005"]
+    :residual    {:probability :unlikely}
+    :acceptance  {:by        "PENDING: Fleet Owner"
+                  :rationale "ALARP trade-off: deterministic background ticks without mid-workday breaking upgrades, paired with periodic explicit manual brew outdated / brew upgrade runs."}
+    :status      :proposed}
+
+   {:id          "RISK-OTS-006"
+    :category    :security
+    :stride      :information-disclosure
+    :ots-id      "OTS-04"
+    :hazard      "mise high release velocity (~211 releases/yr) and broad untrusted project auto-config surface (Oct-Nov 2026 trust/attestation/token-leak advisories)."
+    :situation   "An untrusted cloned repository manipulates PATH/shell args or leaks tokens, or rapid mise bootstrap pull schema churn breaks unattended fleet runs."
+    :harm        "Developer token exfiltration or fleet-wide broken background reconciliation."
+    :severity    :critical
+    :probability :possible
+    :controls    ["item-01-006" "item-01-013"]
+    :residual    {:probability :rare}
+    :acceptance  {:by        "PENDING: Fleet Owner"
+                  :rationale "Deferred out of core reconciler (isolated in bb reading only the operator's pinned repo); if adopted later strictly for dev runtimes, enforce mise.lock --locked and no unattended self-update."}
+    :status      :proposed}
+
+   {:id          "RISK-OTS-007"
+    :category    :security
+    :stride      :elevation-of-privilege
+    :ots-id      "OTS-06"
+    :hazard      "nix-darwin requires multi-user root /nix daemon and sudo darwin-rebuild switch."
+    :situation   "Automated bootstrap demands root privileges (violating Q9) and risks breaking across major macOS OS upgrades."
+    :harm        "Violation of unprivileged user-space boundary and broken workstation after OS upgrade."
+    :severity    :serious
+    :probability :likely
+    :controls    ["item-01-013"]
+    :residual    {:probability :rare}
+    :status      :proposed}]}}

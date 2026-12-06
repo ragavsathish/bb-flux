@@ -1,0 +1,28 @@
+{:paths ["src" "test"]
+ :tasks
+ {reconcile {:doc      "Pull main and reconcile if revision changed (supports --force and --check)"
+             :requires ([bb-flux.shell :as shell])
+             :task     (apply shell/-main "reconcile" *command-line-args*)}
+
+  check     {:doc      "Non-destructive preview of planned file writes and orphan prunes"
+             :requires ([bb-flux.shell :as shell])
+             :task     (shell/-main "check")}
+
+  status    {:doc      "Show single-line reconciliation status summary"
+             :requires ([bb-flux.shell :as shell])
+             :task     (shell/-main "status")}
+
+  suspend   {:doc      "Pause background reconciliation via durable status flag"
+             :requires ([bb-flux.shell :as shell])
+             :task     (shell/-main "suspend")}
+
+  resume    {:doc      "Resume background reconciliation"
+             :requires ([bb-flux.shell :as shell])
+             :task     (shell/-main "resume")}
+
+  test      {:doc      "Run Slice 01 acceptance test suite (@item-01-001..@item-01-015)"
+             :requires ([clojure.test :as t]
+                        [bb-flux.reconciliation-core-test])
+             :task     (let [{:keys [fail error]} (t/run-tests 'bb-flux.reconciliation-core-test)]
+                         (when (pos? (+ fail error))
+                           (System/exit 1)))}}}

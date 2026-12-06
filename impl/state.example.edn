@@ -1,0 +1,14 @@
+;; Example Slice 01 desired-state catalog (unprivileged user-space files only).
+;; Copy or point BB_FLUX_REPO to your desired-state working copy containing state.edn.
+{:resources
+ [{:id       "shell-aliases"
+   :type     :file
+   :path     "~/.config/bb-flux/aliases.sh"
+   :profiles #{:workstation :compact}
+   :content  "alias ll='ls -la'\n"}
+
+  {:id       "workstation-editor-dropin"
+   :type     :file
+   :path     "~/.config/bb-flux/editor.conf"
+   :profiles #{:workstation}
+   :content  "tabwidth=2\n"}]}

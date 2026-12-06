@@ -1,0 +1,181 @@
+-- Allium 3 Behavioral Specification: Reconciliation Core (Slice 01)
+-- Grounded in:
+--   docs/wiki/reconciliation-and-state.md
+--   docs/wiki/fleet-and-profiles.md
+--   docs/wiki/requirements.md
+--   docs/plan/01-reconciliation-core/plan.md
+--   docs/plan/01-reconciliation-core/decisions.md
+
+domain ReconciliationCore
+
+entity MachineStatus {
+  ready: Bool = false
+  suspended: Bool = false
+  last_applied_rev: Optional<Revision> = none
+  last_attempted_rev: Optional<Revision> = none
+  inventory: Set<CanonicalPath> = {}
+  last_reconcile: Optional<Timestamp> = none
+  error: Optional<Text> = none
+}
+
+value ResourceDeclaration {
+  kind: ResourceKind            -- Slice 01: { file }
+  path: CanonicalPath
+  content: Bytes
+  profiles: Set<ProfileName>
+  requires_elevation: Bool = false
+}
+
+value CatalogSnapshot {
+  revision: Revision
+  resources: List<ResourceDeclaration>
+}
+
+value ReconcileOutcome {
+  kind: OutcomeKind             -- { skipped_suspended, no_op, preview, reconciled, failed }
+  applied_paths: Set<CanonicalPath>
+  pruned_paths: Set<CanonicalPath>
+  error: Optional<Text>
+}
+
+-- Pure invariants (Universal domain rules)
+
+invariant UnprivilegedExecution {
+  -- Per Q9 (resolved) and D2: automated convergence never runs elevated resources
+  forall r in applied_resources: r.requires_elevation = false
+}
+
+invariant HomeContainment {
+  -- Per D7 (@item-01-017): every managed file target resolves strictly inside user_home
+  forall r in matched_resources: canonical_path(r.path) strictly_within user_home
+}
+
+invariant UniqueTargetPaths {
+  -- Per D7 (@item-01-018): matched resources for one profile cannot target duplicate canonical paths
+  forall a, b in matched_resources: a != b => canonical_path(a.path) != canonical_path(b.path)
+}
+
+invariant SingleFlightMutualExclusion {
+  -- Per D7 (@item-01-016): at most one mutating reconcile executes per machine at a time
+  when lock_held and not check: outcome.kind = skipped_locked and next_status = status
+}
+
+invariant UnmanagedFilesUntouched {
+  -- Per SR-08: orphan pruning may only delete paths present in prior persisted inventory
+  forall p in pruned_paths: p in prior_status.inventory and p not in target_inventory
+}
+
+invariant ErrorPreservesLastApplied {
+  -- Per SR-03 & SR-10: any sync, convergence, or prune failure sets ready = false
+  -- and never advances last_applied_rev (sync failure also preserves last_attempted_rev)
+  on failure:
+    next_status.ready = false
+    and next_status.last_applied_rev = prior_status.last_applied_rev
+}
+
+invariant JournalingInventoryOnPartialFailure {
+  -- Per D4 & D7: each written file is added to inventory immediately and each deleted
+  -- orphan is removed from inventory immediately before the next mutation
+  on partial_failure(written_paths, removed_orphans):
+    (prior_status.inventory union written_paths difference removed_orphans) = next_status.inventory
+}
+
+invariant IdempotentConvergence {
+  -- Per UR-07 & SR-13: repeating convergence against the same catalog revision
+  -- produces zero net disk mutations on the second pass
+  converge(converge(disk, catalog, profile), catalog, profile) = converge(disk, catalog, profile)
+}
+
+-- State transitions
+
+command Suspend(status: MachineStatus) -> MachineStatus {
+  ensures result = status with { suspended = true }
+}
+
+command Resume(status: MachineStatus) -> MachineStatus {
+  ensures result = status with { suspended = false }
+}
+
+command Reconcile(
+  status: MachineStatus,
+  active_profile: ProfileName,
+  force: Bool,
+  check: Bool,
+  now: Timestamp
+) -> (MachineStatus, ReconcileOutcome) {
+
+  when status.suspended and not force and not check {
+    ensures outcome.kind = skipped_suspended
+    ensures next_status = status
+  }
+
+  when sync_upstream() fails with err {
+    ensures outcome.kind = failed
+    ensures not check => next_status = status with {
+      ready = false,
+      last_reconcile = some(now),
+      error = some(err)
+    }
+    ensures check => next_status = status
+  }
+
+  when sync_upstream() succeeds with snapshot {
+    let matched = filter(snapshot.resources, r => active_profile in r.profiles)
+    let target_inv = set(map(filter(matched, r => r.kind = file), r => r.path))
+    let orphans = status.inventory difference target_inv
+
+    when exists(matched, r => r.requires_elevation) {
+      ensures outcome.kind = failed
+      ensures not check => next_status = status with {
+        ready = false,
+        last_attempted_rev = some(snapshot.revision),
+        last_reconcile = some(now),
+        error = some("elevated privilege resource refused in unprivileged mode")
+      }
+      ensures check => next_status = status
+    }
+
+    when not exists(matched, r => r.requires_elevation)
+         and status.ready
+         and status.last_applied_rev = some(snapshot.revision)
+         and not force
+         and not check {
+      ensures outcome.kind = no_op
+      ensures next_status = status
+    }
+
+    when not exists(matched, r => r.requires_elevation) and check {
+      ensures outcome.kind = preview
+      ensures next_status = status
+      ensures disk_unchanged
+    }
+
+    when not exists(matched, r => r.requires_elevation)
+         and not check
+         and (force or not status.ready or status.last_applied_rev != some(snapshot.revision)) {
+      -- Converge each matched resource idempotently, journaling written paths
+      -- into inventory, then prune existing paths in orphans.
+      on all_succeeded:
+        ensures outcome.kind = reconciled
+        ensures next_status = MachineStatus {
+          ready = true,
+          suspended = status.suspended,        -- Per D3 (Q7): force keeps suspend state
+          last_applied_rev = some(snapshot.revision),
+          last_attempted_rev = some(snapshot.revision),
+          inventory = target_inv,
+          last_reconcile = some(now),
+          error = none
+        }
+
+      on error(err, written_paths):
+        ensures outcome.kind = failed
+        ensures next_status = status with {
+          ready = false,
+          last_attempted_rev = some(snapshot.revision),
+          inventory = status.inventory union written_paths,
+          last_reconcile = some(now),
+          error = some(err)
+        }
+    }
+  }
+}

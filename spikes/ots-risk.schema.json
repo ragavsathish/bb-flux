@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/bb-flux/spikes/ots-risk.schema.json",
+  "title": "Lean OTS Risk Register Schema (inspired by scope-impact/rdm)",
+  "description": "Lean JSON Schema for Technical Discovery OTS evaluation, inspired by structured risk registers and scope-impact/rdm (.pi/spec/risk/allium/risk.allium + docs/use/risk-register.md) — inspiration only, not formal regulatory compliance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "policy_id", "policy_status", "risk_policy", "ots_inventory", "register"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "scope-impact-rdm-ots/1.0" },
+    "policy_id": { "type": "string", "pattern": "^RMP-[A-Z0-9-]+$" },
+    "policy_status": { "type": "string", "enum": ["proposed", "approved"] },
+    "risk_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severities", "probabilities", "levels", "acceptability"],
+      "properties": {
+        "severities": {
+          "type": "array",
+          "minItems": 4,
+          "items": { "type": "string", "enum": ["Critical", "Serious", "Minor", "Negligible"] }
+        },
+        "probabilities": {
+          "type": "array",
+          "minItems": 4,
+          "items": { "type": "string", "enum": ["Rare", "Unlikely", "Possible", "Likely"] }
+        },
+        "levels": {
+          "type": "object",
+          "description": "Map severity -> list of risk levels aligned by index with probabilities",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["Low", "Medium", "High", "Block"] }
+          }
+        },
+        "acceptability": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["acceptable", "justify", "unacceptable"]
+          }
+        }
+      }
+    },
+    "ots_inventory": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "role", "license", "privilege_scope", "pinning_strategy", "exit_path", "disposition"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^OTS-[0-9]{2,}$" },
+          "name": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "minLength": 1 },
+          "license": { "type": "string", "minLength": 1 },
+          "privilege_scope": { "type": "string", "enum": ["unprivileged", "mixed", "elevated"] },
+          "pinning_strategy": { "type": "string", "minLength": 1 },
+          "exit_path": { "type": "string", "minLength": 1 },
+          "disposition": { "type": "string", "enum": ["accept", "accept-with-controls", "defer", "reject"] }
+        }
+      }
+    },
+    "register": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "kind", "status", "risks"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^RMF-[A-Z0-9-]+$" },
+        "title": { "type": "string", "minLength": 1 },
+        "kind": { "type": "string", "const": "risk" },
+        "status": { "type": "string", "enum": ["proposed", "approved"] },
+        "risks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "category",
+              "ots_id",
+              "hazard",
+              "situation",
+              "harm",
+              "severity",
+              "probability",
+              "controls",
+              "residual",
+              "status"
+            ],
+            "properties": {
+              "id": { "type": "string", "pattern": "^RISK-[A-Z]+-[0-9]{3}$" },
+              "category": { "type": "string", "enum": ["safety", "security"] },
+              "stride": {
+                "type": "string",
+                "enum": [
+                  "Spoofing",
+                  "Tampering",
+                  "Repudiation",
+                  "Information disclosure",
+                  "Denial of service",
+                  "Elevation of privilege"
+                ]
+              },
+              "ots_id": { "type": "string", "pattern": "^OTS-[0-9]{2,}$" },
+              "linked": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^RISK-[A-Z]+-[0-9]{3}$" }
+              },
+              "hazard": { "type": "string", "minLength": 1 },
+              "situation": { "type": "string", "minLength": 1 },
+              "harm": { "type": "string", "minLength": 1 },
+              "severity": { "type": "string", "enum": ["Critical", "Serious", "Minor", "Negligible"] },
+              "probability": { "type": "string", "enum": ["Rare", "Unlikely", "Possible", "Likely"] },
+              "controls": {
+                "type": "array",
+                "minItems": 1,
+                "description": "Requirement IDs (item-NN-SSS) matching @item-NN-SSS in docs/plan/*/spec.feature",
+                "items": { "type": "string", "pattern": "^item-[0-9]{2}-[0-9]{3}$" }
+              },
+              "residual": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["probability"],
+                "properties": {
+                  "severity": { "type": "string", "enum": ["Critical", "Serious", "Minor", "Negligible"] },
+                  "probability": { "type": "string", "enum": ["Rare", "Unlikely", "Possible", "Likely"] }
+                }
+              },
+              "acceptance": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["by", "rationale"],
+                "properties": {
+                  "by": { "type": "string", "minLength": 1 },
+                  "rationale": { "type": "string", "minLength": 1 }
+                }
+              },
+              "status": { "type": "string", "enum": ["proposed", "approved"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}
