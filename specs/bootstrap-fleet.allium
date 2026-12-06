@@ -33,6 +33,16 @@ invariant EnrollmentIsUnprivilegedAndIdempotent {
   enroll(enroll(machine, fleet_id), fleet_id) = enroll(machine, fleet_id)
 }
 
+invariant SafePackageIdentifiers {
+  -- Per D2-6 (@item-02-009): package names reject quotes, newlines, whitespace, and control chars
+  forall p in matched_packages: safe_identifier(p.name)
+}
+
+invariant SafeFleetIdentifierAndRealPathHome {
+  -- Per D2-6 (@item-02-011): fleet_id has no path separators/traversal; parent symlinks cannot escape user_home
+  safe_fleet_id(fleet_id) and forall f in matched_files: real_parent_path(f.path) strictly_within real_path(user_home)
+}
+
 function ResolveProfile(
   explicit_override: Optional<ProfileName>,
   local_profile_file: Optional<ProfileName>,

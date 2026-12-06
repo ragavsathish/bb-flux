@@ -26,7 +26,7 @@ Enforced stack-free by [`harness/check-docs.sh`](harness/check-docs.sh):
   `spec.feature` (`@item-01-001`–`@item-01-018`), and tickets.
 - [`docs/plan/02-bootstrap-enrollment-and-fleet/`](docs/plan/02-bootstrap-enrollment-and-fleet/plan.md)
   — Slice 02 (`ready-for-development`): `plan.md`, `decisions.md`
-  (`D2-1`–`D2-5`), `spec.feature` (`@item-02-001`–`@item-02-008`).
+  (`D2-1`–`D2-6`), `spec.feature` (`@item-02-001`–`@item-02-011`).
 
 ## 2. Technical Discovery (Stack-Specific, Disposable)
 

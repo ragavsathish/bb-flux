@@ -75,3 +75,28 @@ Feature: Bootstrap enrollment and fleet expansion
       When reconciliation runs in check mode
       Then check output reports the planned package manifest change including "fast-search"
       And the package manager is not invoked and persisted status remains at revision "rev-101"
+
+  Rule: Cycle 02 hardening enforces identifier safety, profile-aware caching, and real-path containment
+
+    @item-02-009
+    Scenario: Unsafe package identifiers containing quotes, newlines, or whitespace are refused pre-flight
+      Given a ready machine with active profile "compact" at revision "rev-101"
+      And the upstream desired-state catalog at revision "rev-102" declares a package whose name contains quotes or a newline
+      When reconciliation runs
+      Then reconciliation exits with failure refusing unsafe package identifiers before generating a manifest or mutating disk
+      And status preserves last applied revision as "rev-101"
+
+    @item-02-010
+    Scenario: Switching active profile at the same revision converges the new profile and prunes old profile files
+      Given a ready machine converged at revision "rev-101" under profile "workstation" with workstation-only file "editor-dropin"
+      And the upstream desired-state catalog remains at revision "rev-101" declaring "compact-only" for profile "compact"
+      When the machine switches its active profile to "compact" and reconciliation runs without force
+      Then reconciliation converges instead of short-circuiting as a no-op
+      And "compact-only" is written, "editor-dropin" is pruned, and status records last applied profile "compact"
+
+    @item-02-011
+    Scenario: Invalid fleet identifiers and symlinked parent directories escaping user home are refused pre-flight
+      Given a machine invoked with an invalid fleet identifier containing path traversal characters
+      When enrollment or reconciliation runs
+      Then the command exits with failure refusing the invalid fleet identifier without mutating disk
+      And when a managed file target traverses through a symlinked parent directory pointing outside user home, reconciliation refuses pre-flight before mutating disk

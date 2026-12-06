@@ -42,3 +42,13 @@ Automated enrollment operates entirely inside user scope: creating the state
 directory, writing the user background scheduler definition atomically only
 when missing or changed (zero writes on repeat), optionally recording the local
 profile override, and handing off cleanly to reconciliation.
+
+## D2-6: Cycle 02 clean-room regeneration tightened three security & cache invariants (`C2-1`–`C2-3`)
+
+Cycle 02 achieved 26/26 black-box pass + 10/10 adversarial suites and surfaced
+three final tightenings added before locking Slice 02: (1) strict safe package
+identifier validation refusing quotes, newlines, and whitespace pre-flight
+(`@item-02-009`), (2) persisting `last-applied-profile` in status so switching
+active profiles at an unchanged revision always converges and prunes old profile
+files (`@item-02-010`), and (3) strict fleet identifier validation plus
+real-path parent symlink containment inside user home (`@item-02-011`).

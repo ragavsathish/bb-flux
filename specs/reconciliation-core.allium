@@ -13,6 +13,7 @@ entity MachineStatus {
   suspended: Bool = false
   last_applied_rev: Optional<Revision> = none
   last_attempted_rev: Optional<Revision> = none
+  last_applied_profile: Optional<ProfileName> = none
   inventory: Set<CanonicalPath> = {}
   last_reconcile: Optional<Timestamp> = none
   error: Optional<Text> = none

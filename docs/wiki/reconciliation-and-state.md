@@ -83,10 +83,11 @@ Rules are tagged **U** (universal domain invariant across all machines) or **S**
    Reconciliation Status, preserves prior inventory, `last-applied-rev`, and
    `last-attempted-rev`, and exits with failure
    (source: `raw/sources/2026-12-06-initial-reconciler-notes.md`, Excerpt 2).
-8. **[U] Revision no-op cache:** When the fetched Revision equals the Last
-   Applied Revision, the machine is currently ready, and the run is neither
-   forced nor in check mode, the reconciler performs no convergence work and
-   logs a no-op with the current revision (see open hotspot `Q2` in
+8. **[U] Revision & profile no-op cache:** When the fetched Revision equals the
+   Last Applied Revision, the active profile equals the Last Applied Profile,
+   the machine is currently ready, and the run is neither forced nor in check
+   mode, the reconciler performs no convergence work and logs a no-op with the
+   current revision (see `Q2` in
    [problem-statements-and-tensions.md](problem-statements-and-tensions.md) for
    periodic drift-interval expiry)
    (source: `raw/sources/2026-12-06-initial-reconciler-notes.md`, Excerpt 2).

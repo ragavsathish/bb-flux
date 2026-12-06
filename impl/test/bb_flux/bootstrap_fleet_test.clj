@@ -186,3 +186,56 @@
         (is (= :CREATE (get-in r [:plan :brewfile-change])))
         (is (str/includes? (:output r) "ripgrep"))
         (is (= rev1 (get-in (shell/status! (:opts env)) [:status :last-applied-rev])))))))
+
+(deftest item-02-009-unsafe-package-name-injection-refused
+  (with-env [env]
+    (let [pkg-called (atom false)
+          rev1 (publish! env (catalog) "rev-101")]
+      (shell/reconcile! (assoc (:opts env) :profile :compact))
+      (publish! env (catalog (profile :compact (pkg "ripgrep\"\nbrew \"evil"))) "rev-inject")
+      (let [r (shell/reconcile! (assoc (:opts env) :profile :compact
+                                       :pkg-fn (fn [_ _] (reset! pkg-called true) {:ok? true})))]
+        (is (= 1 (:exit r)))
+        (is (= :refused-pkg-name (:outcome r)))
+        (is (false? @pkg-called))
+        (is (= rev1 (get-in r [:status :last-applied-rev])))))))
+
+(deftest item-02-010-profile-switch-at-same-revision-converges-and-prunes
+  (with-env [env]
+    (let [p-ws (shell/expand-path (:home env) "~/.config/ws-only.conf")
+          p-cp (shell/expand-path (:home env) "~/.config/cp-only.conf")]
+      (publish! env (catalog
+                      (profile :workstation (file "~/.config/ws-only.conf" "ws\n"))
+                      (profile :compact     (file "~/.config/cp-only.conf" "cp\n"))) "rev-101")
+      (let [r1 (shell/reconcile! (assoc (:opts env) :profile :workstation))]
+        (is (= 0 (:exit r1)))
+        (is (fs/exists? p-ws))
+        (is (= :workstation (get-in r1 [:status :last-applied-profile]))))
+      ;; Switch profile at same revision WITHOUT --force -> must converge & prune ws-only!
+      (let [r2 (shell/reconcile! (assoc (:opts env) :profile :compact))]
+        (is (= 0 (:exit r2)))
+        (is (= :reconciled (:outcome r2)))
+        (is (fs/exists? p-cp))
+        (is (not (fs/exists? p-ws)))
+        (is (= :compact (get-in r2 [:status :last-applied-profile])))))))
+
+(deftest item-02-011-invalid-fleet-id-and-symlink-parent-escape-refused
+  (with-env [env]
+    ;; Invalid fleet identifiers refused cleanly without stacktrace
+    (doseq [bad ["../escape" "a/b" ".." "." "has space"]]
+      (let [re (shell/enroll! (assoc (:opts env) :fleet-name bad))
+            rr (shell/reconcile! (assoc (:opts env) :fleet-name bad))]
+        (is (= 1 (:exit re) (:exit rr)))
+        (is (= :invalid-config (:outcome re) (:outcome rr)))))
+    ;; Symlinked parent directory pointing outside $HOME refused pre-flight
+    (let [outside (fs/create-temp-dir {:prefix "bb-flux-outside-"})]
+      (try
+        (fs/create-dirs (fs/path (:home env) ".config"))
+        (fs/create-sym-link (fs/path (:home env) ".config" "escape") outside)
+        (publish! env (catalog (profile :workstation
+                                 (file "~/.config/escape/pwn.conf" "bad\n"))) "rev-sym")
+        (let [r (shell/reconcile! (assoc (:opts env) :profile :workstation))]
+          (is (= 1 (:exit r)))
+          (is (= :refused-path (:outcome r)))
+          (is (not (fs/exists? (fs/path outside "pwn.conf")))))
+        (finally (fs/delete-tree outside))))))

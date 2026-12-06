@@ -20,11 +20,25 @@
 (defn default-home []
   (or (System/getenv "HOME") (System/getProperty "user.home")))
 
+(defn- resolve-real-ancestry
+  "Resolve the deepest existing parent via real-path so symlink parent escapes are caught pre-flight."
+  [p]
+  (let [norm (fs/normalize (fs/path p))
+        parent (fs/parent norm)
+        fname  (fs/file-name norm)]
+    (if-not parent
+      (str norm)
+      (loop [cur parent tail (if fname [fname] [])]
+        (cond
+          (nil? cur)        (str norm)
+          (fs/exists? cur)  (str (apply fs/path (fs/real-path cur) tail))
+          :else             (recur (fs/parent cur) (cons (fs/file-name cur) tail)))))))
+
 (defn expand-path [home-dir path-str]
   (let [home (str/replace (str (or home-dir (default-home))) #"/+$" "")
         p    (str path-str)
         raw  (cond (= p "~") home (str/starts-with? p "~/") (str home "/" (subs p 2)) :else p)]
-    (str (fs/normalize raw))))
+    (resolve-real-ancestry raw)))
 
 (defn atomic-spit! [path content]
   (when (fs/directory? path)
@@ -109,11 +123,12 @@
 (defn resolve-opts
   [{:keys [fleet-name home-dir repo-dir state-rel status-file lock-file profile hostname
            drift-interval-seconds sync-fn pkg-fn now-fn] :as opts}]
-  (let [home  (str (fs/normalize (or home-dir (default-home))))
-        paths (core/canonical-paths (or fleet-name (System/getenv "BB_FLUX_NAME") core/default-fleet-name) home)
-        rdir  (or repo-dir (System/getenv "BB_FLUX_REPO") (str (fs/cwd)))
-        srel  (or state-rel "state.edn")
-        lprof (when (fs/exists? (:profile-file paths)) (str/trim (slurp (:profile-file paths))))]
+  (let [raw-home (fs/normalize (fs/path (or home-dir (default-home))))
+        home     (str (if (fs/exists? raw-home) (fs/real-path raw-home) raw-home))
+        paths    (core/canonical-paths (or fleet-name (System/getenv "BB_FLUX_NAME") core/default-fleet-name) home)
+        rdir     (or repo-dir (System/getenv "BB_FLUX_REPO") (str (fs/cwd)))
+        srel     (or state-rel "state.edn")
+        lprof    (when (fs/exists? (:profile-file paths)) (str/trim (slurp (:profile-file paths))))]
     (merge paths opts
            {:home-dir home :repo-dir rdir :state-rel srel
             :status-file   (or status-file (:status-file paths))
@@ -147,7 +162,7 @@
 (defn- persist-error! [status-file st event check?]
   (if check? st (doto (core/evolve st event) (->> (write-status! status-file)))))
 
-(defn- apply-convergence! [{:keys [status-file brewfile pkg-fn now-fn]} st {:keys [rev files orphans target-inv brewfile-text]}]
+(defn- apply-convergence! [{:keys [status-file brewfile pkg-fn now-fn]} st {:keys [rev profile files orphans target-inv brewfile-text]}]
   (let [paths  (concat (map :resolved files) orphans)
         plan   (core/plan-file-actions files orphans (snapshot-files paths))
         cur-st (atom st) writes (atom 0) pruned (atom []) pkg-ran (atom false) logs (atom [])]
@@ -173,7 +188,7 @@
           (when (:installed? pr)
             (reset! pkg-ran true)
             (swap! logs conj (format "[%-9s] %-12s %s" "APPLIED" "packages" brewfile)))))
-      (let [final-st (core/evolve @cur-st {:type :reconciled :rev rev :inventory target-inv :now (now-fn)})]
+      (let [final-st (core/evolve @cur-st {:type :reconciled :rev rev :profile profile :inventory target-inv :now (now-fn)})]
         (write-status! status-file final-st)
         {:exit 0 :outcome :reconciled :status final-st :writes @writes :pruned @pruned
          :packages-installed? @pkg-ran :brewfile brewfile-text :plan plan
@@ -224,53 +239,65 @@
                            :output (preview-text plan bf-chg bf)})
               :converge (assoc (apply-convergence! cfg status (assoc d :brewfile-text (:brewfile d))) :profile prof))))))))
 
+(defn- safe-resolve [opts f]
+  (try (f (resolve-opts opts))
+       (catch clojure.lang.ExceptionInfo e
+         {:exit 1 :outcome :invalid-config :writes 0 :pruned [] :output (str "[ERROR    ] " (.getMessage e))})))
+
 (defn enroll!
   "Idempotent unprivileged machine enrollment (D2-5 / @item-02-001, @item-02-002)."
   [opts]
-  (let [{:keys [state-dir profile-file scheduler-plist set-profile] :as cfg} (resolve-opts opts)
-        writes (atom 0)]
-    (when-not (fs/exists? state-dir) (fs/create-dirs state-dir))
-    (when set-profile
-      (when (write-if-changed! profile-file (str (name set-profile) "\n"))
-        (swap! writes inc)))
-    (let [plist (core/render-launchd-plist cfg)]
-      (when (write-if-changed! scheduler-plist plist)
-        (swap! writes inc)))
-    {:exit 0 :outcome :enrolled :writes @writes :paths (select-keys cfg [:fleet-name :working-copy :deploy-key :state-dir :scheduler-label :scheduler-plist])
-     :output (format "[ENROLLED ] %s -> %s (%d writes)" (:scheduler-label cfg) scheduler-plist @writes)}))
+  (safe-resolve opts
+    (fn [{:keys [state-dir profile-file scheduler-plist set-profile] :as cfg}]
+      (let [writes (atom 0)]
+        (when-not (fs/exists? state-dir) (fs/create-dirs state-dir))
+        (when set-profile
+          (when (write-if-changed! profile-file (str (name set-profile) "\n"))
+            (swap! writes inc)))
+        (let [plist (core/render-launchd-plist cfg)]
+          (when (write-if-changed! scheduler-plist plist)
+            (swap! writes inc)))
+        {:exit 0 :outcome :enrolled :writes @writes
+         :paths (select-keys cfg [:fleet-name :working-copy :deploy-key :state-dir :scheduler-label :scheduler-plist])
+         :output (format "[ENROLLED ] %s -> %s (%d writes)" (:scheduler-label cfg) scheduler-plist @writes)}))))
 
 (defn manual!
   "Print manual checklist of elevated items for active profile (D2-3 / @item-02-006)."
   [opts]
-  (let [{:keys [repo-dir state-rel] :as cfg} (resolve-opts opts)
-        cat   (or (:catalog opts) (edn/read-string (slurp (str (fs/path repo-dir state-rel)))))
-        prof  (active-profile cfg cat)
-        items (core/manual-checklist (or (:resources cat) []) prof)]
-    {:exit 0 :profile prof :items items
-     :output (if (seq items)
-               (str/join "\n" (map #(format "[MANUAL   ] %-8s %s" (name (or (:pkg-kind %) (:type %))) (or (:name %) (:path %))) items))
-               "[MANUAL   ] No elevated manual items declared for profile.")}))
+  (safe-resolve opts
+    (fn [{:keys [repo-dir state-rel] :as cfg}]
+      (let [cat   (or (:catalog opts) (edn/read-string (slurp (str (fs/path repo-dir state-rel)))))
+            prof  (active-profile cfg cat)
+            items (core/manual-checklist (or (:resources cat) []) prof)]
+        {:exit 0 :profile prof :items items
+         :output (if (seq items)
+                   (str/join "\n" (map #(format "[MANUAL   ] %-8s %s" (name (or (:pkg-kind %) (:type %))) (or (:name %) (:path %))) items))
+                   "[MANUAL   ] No elevated manual items declared for profile.")}))))
 
 (defn status! [opts]
-  (let [{:keys [ok? status error]} (read-status (:status-file (resolve-opts opts)))]
-    (if ok?
-      {:exit 0 :status status :output (core/format-status status)}
-      {:exit 1 :outcome :corrupt-status :output (str "[ERROR    ] " error)})))
+  (safe-resolve opts
+    (fn [{:keys [status-file]}]
+      (let [{:keys [ok? status error]} (read-status status-file)]
+        (if ok?
+          {:exit 0 :status status :output (core/format-status status)}
+          {:exit 1 :outcome :corrupt-status :output (str "[ERROR    ] " error)})))))
 
 (defn suspend! [opts flag?]
-  (let [{:keys [status-file]} (resolve-opts opts)
-        {:keys [ok? status error]} (read-status status-file)]
-    (if-not ok?
-      {:exit 1 :outcome :corrupt-status :output (str "[ERROR    ] " error)}
-      (let [next-st (core/evolve status {:type (if flag? :suspend :resume)})]
-        (write-status! status-file next-st)
-        {:exit 0 :status next-st :output (if flag? "Reconciliation SUSPENDED." "Reconciliation RESUMED.")}))))
+  (safe-resolve opts
+    (fn [{:keys [status-file]}]
+      (let [{:keys [ok? status error]} (read-status status-file)]
+        (if-not ok?
+          {:exit 1 :outcome :corrupt-status :output (str "[ERROR    ] " error)}
+          (let [next-st (core/evolve status {:type (if flag? :suspend :resume)})]
+            (write-status! status-file next-st)
+            {:exit 0 :status next-st :output (if flag? "Reconciliation SUSPENDED." "Reconciliation RESUMED.")}))))))
 
 (defn reconcile! [opts]
-  (let [cfg (resolve-opts opts)]
-    (if (:check? cfg)
-      (run-reconcile! cfg)
-      (with-machine-lock (:lock-file cfg) #(run-reconcile! cfg)))))
+  (safe-resolve opts
+    (fn [cfg]
+      (if (:check? cfg)
+        (run-reconcile! cfg)
+        (with-machine-lock (:lock-file cfg) #(run-reconcile! cfg))))))
 
 (defn -main [& args]
   (let [[cmd & rest-args] args

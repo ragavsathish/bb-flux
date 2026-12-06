@@ -40,9 +40,19 @@
 (def default-fleet-name "bb-flux")
 (def supported-kinds #{:file :package})
 
+(defn valid-fleet-name?
+  "Strict safe fleet identifier (C2-3 / @item-02-011): rejects slashes, traversal, spaces."
+  [s]
+  (boolean (and (string? s) (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]*" s) (not (#{"." ".."} s)))))
+
+(defn valid-pkg-name?
+  "Strict safe package identifier (C2-1 / @item-02-009): rejects quotes, newlines, whitespace."
+  [s]
+  (boolean (and (string? s) (re-matches #"[A-Za-z0-9@._/+-]+" s))))
+
 (defn default-status []
   {:ready? false :suspended? false :last-applied-rev nil :last-attempted-rev nil
-   :inventory #{} :last-reconcile nil :error nil})
+   :last-applied-profile nil :inventory #{} :last-reconcile nil :error nil})
 
 (defn normalize-status [m]
   (-> (merge (default-status) (or m {}))
@@ -52,6 +62,8 @@
   "Derive all per-machine operational surfaces from one canonical fleet identifier (D6/D2-1)."
   [fleet-name home-dir]
   (let [fleet (or fleet-name default-fleet-name)
+        _     (when-not (valid-fleet-name? fleet)
+                (throw (ex-info (str "invalid fleet identifier: " (pr-str fleet)) {:fleet-name fleet})))
         home  (str/replace (str home-dir) #"/+$" "")
         sdir  (str home "/.local/state/" fleet)
         lbl   (str "com.local." fleet)]
@@ -133,13 +145,14 @@
          "</dict>\n</plist>\n")))
 
 (defn validate-matched
-  "Pre-flight guard: rejects elevated items (Q9), unsupported kinds, out-of-home file
-   paths/traversals (@item-01-017), and duplicate file paths or package keys (@item-01-018)."
+  "Pre-flight guard: rejects elevated items (Q9), unsupported kinds, unsafe package names
+   (@item-02-009), out-of-home paths/symlink escapes (@item-01-017/@item-02-011), and duplicates."
   [matched home-dir expand-fn]
   (let [elevated    (filterv :requires-elevation matched)
         bad-kinds   (filterv #(not (contains? supported-kinds (:type %))) matched)
         files       (mapv #(assoc % :resolved (expand-fn (:path %))) (filter #(= :file (:type %)) matched))
         pkgs        (filterv #(= :package (:type %)) matched)
+        bad-pkgs    (filterv #(not (valid-pkg-name? (:name %))) pkgs)
         out-of-home (filterv #(not (within-home? home-dir (:resolved %))) files)
         dup-files   (->> files (map :resolved) frequencies (filter #(> (val %) 1)) (map key) sort vec)
         dup-pkgs    (->> pkgs (map (juxt :pkg-kind :name)) frequencies (filter #(> (val %) 1)) (map key) sort vec)]
@@ -149,6 +162,8 @@
                                      (str/join ", " (map #(or (:id %) (:name %) (:path %) "unnamed") elevated)))}
       (seq bad-kinds)   {:ok? false :outcome :refused-catalog
                          :error (str "unsupported resource kind: " (str/join ", " (map (comp name :type) bad-kinds)))}
+      (seq bad-pkgs)    {:ok? false :outcome :refused-pkg-name
+                         :error (str "unsafe package identifier refused: " (str/join ", " (map (comp pr-str :name) bad-pkgs)))}
       (seq out-of-home) {:ok? false :outcome :refused-path
                          :error (str "target path outside user home refused: " (str/join ", " (map :path out-of-home)))}
       (seq dup-files)   {:ok? false :outcome :refused-duplicate
@@ -166,7 +181,8 @@
 
 (defn decide-after-sync
   [status {:keys [rev resources profile force? check? home-dir expand-fn now drift-interval-seconds]}]
-  (let [matched (filter-profile resources profile)
+  (let [prof    (keyword profile)
+        matched (filter-profile resources prof)
         valid   (validate-matched matched home-dir expand-fn)]
     (if-not (:ok? valid)
       (assoc valid :action :refuse :rev rev)
@@ -177,14 +193,18 @@
             expired?   (drift-expired? (:last-reconcile status) now drift-interval-seconds)]
         (cond
           check?
-          {:action :preview :rev rev :files files :packages packages :brewfile brewfile
+          {:action :preview :rev rev :profile prof :files files :packages packages :brewfile brewfile
            :target-inv target-inv :orphans orphans}
 
-          (and (:ready? status) (= rev (:last-applied-rev status)) (not force?) (not expired?))
-          {:action :no-op :rev rev}
+          (and (:ready? status)
+               (= rev (:last-applied-rev status))
+               (= prof (:last-applied-profile status))
+               (not force?)
+               (not expired?))
+          {:action :no-op :rev rev :profile prof}
 
           :else
-          {:action :converge :rev rev :files files :packages packages :brewfile brewfile
+          {:action :converge :rev rev :profile prof :files files :packages packages :brewfile brewfile
            :target-inv target-inv :orphans orphans})))))
 
 (defn plan-file-actions [files orphans existing-map]
@@ -198,7 +218,7 @@
                      files)]
     (assoc base :prunes (filterv #(not= ::absent (get existing-map % ::absent)) orphans))))
 
-(defn evolve [status {:keys [type rev inventory path now error]}]
+(defn evolve [status {:keys [type rev profile inventory path now error]}]
   (let [st (normalize-status status)]
     (case type
       :suspend     (assoc st :suspended? true)
@@ -208,6 +228,7 @@
       :journal-del (update st :inventory disj path)
       :reconciled  {:ready? true :suspended? (boolean (:suspended? st))
                     :last-applied-rev rev :last-attempted-rev rev
+                    :last-applied-profile profile
                     :inventory (set inventory) :last-reconcile now :error nil}
       :failed      (assoc st :ready? false :last-attempted-rev rev
                           :inventory (set (or inventory (:inventory st)))

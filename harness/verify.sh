@@ -14,7 +14,7 @@ echo ">>> [2/3] Technical Discovery OTS Risk Parity & Control Check"
 python3 "$ROOT/spikes/validate-ots-risks.py"
 
 echo ""
-echo ">>> [3/3] Slices 01 + 02 Acceptance Tests (@item-01-001..018, @item-02-001..008)"
+echo ">>> [3/3] Slices 01 + 02 Acceptance Tests (@item-01-001..018, @item-02-001..011)"
 BB_BIN="$(command -v bb || true)"
 if [ -z "$BB_BIN" ] && [ -x "$HOME/.local/bin/bb" ]; then
   BB_BIN="$HOME/.local/bin/bb"
