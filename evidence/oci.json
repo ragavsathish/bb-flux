@@ -2,19 +2,19 @@
   "schema": "bb-flux.evidence-oci.v1",
   "packager": "oras",
   "artifact_type": "application/vnd.bb-flux.allure-evidence.v1",
-  "source_commit": "55320986e8fcc98aeeb203017dcf5c484c03048e",
+  "source_commit": "8f9e2be798fdeb21cdfdca5b480f0381e3205bf1",
   "worktree_dirty": false,
-  "ref": "sha-5532098",
-  "manifest_digest": "sha256:d2b1b3113aa2cd4a3590708cf87f2949c3247c58335fc1927f608b1d9e894adf",
-  "allure_results_tar_sha256": "d173b0f061f7550b56006d0061763aa0c68400ab63b5aed97ce6c54aba1ecb8a",
-  "traceability_sha256": "3762687be5aabcd4bce4e14b14f05f44c5e3dcfb3afe270f0fb3e6d1cb531c56",
-  "report_sha256": "c1f3ec50eff945f7a79c736902a2da1916f8c59c97a4e2b59cbe9af50a99bb84",
+  "ref": "sha-8f9e2be",
+  "manifest_digest": "sha256:a1852d6ecef21914979e557b1ea9c2faf80c45c9601b34b20ce25a588ea80c21",
+  "allure_results_tar_sha256": "61e5f8b69e1d2f3d8c7c403caecf5c4921f2dc2f8dba92b8ce79e815dd0a81ed",
+  "traceability_sha256": "7a2d5261d923fcb31433708ca6ca4d8531652c732e6426224077f6171cace6ca",
+  "report_sha256": "9fdd3710da5717269371d102ae0e53510365922a7aa4366dc5e13e3aff8554e8",
   "ots_register_sha256": "b5d72917a8ecb80a161c7a150f68bbbcb23824cd1808ebf876e0dfdc7e8ab9f8",
   "layer_count": 4,
   "pushed": false,
-  "provenance_manifest_digest": "sha256:4ce2072042a9eb7e1acccd30f2ad1c04ae1b7b72aa6039bb81fafa0558475680",
-  "provenance_json_sha256": "851f52f3771fa33e41bddef36d78f16b87cedd026c0330746247f8496581a1ed",
-  "provenance_tar_sha256": "25a310898cf4dfeb995457ff1171fc8a55f81ce973bd0e8611fb5d01fe1b1159",
+  "provenance_manifest_digest": "sha256:750467a294d6cbd866cb22b2715160fd749cf9cc54024cff41c2c675fdc3f822",
+  "provenance_json_sha256": "21d65ef6bbeae0bd96e9fa2f579fa35161bc2d6718c9637eb7414b3c1ac5a618",
+  "provenance_tar_sha256": "3b335baeec9b6df05c32cc7acbe65e5cd4d125400acef340970bf69d5e489956",
   "provenance_artifacts": [
     {
       "path": "cycle-01/candidate.sha256",
@@ -294,6 +294,106 @@
       "lines": 332,
       "bytes": 10247,
       "sha256": "8cd5f9c054ad38081b6ad56f0ab377a120baf53dd3f82de078e4f336c1e3dd00",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-07/builder-session.jsonl",
+      "cycle": "cycle-07",
+      "role": "builder",
+      "kind": "session-transcript",
+      "lines": 8,
+      "bytes": 2301,
+      "sha256": "23d25f0cfb58b16aead34bd937870e20f5f2bd1d34ba1ccc0923182eb587c5ed",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-07/candidate.sha256",
+      "cycle": "cycle-07",
+      "role": "audit",
+      "kind": "cycle-audit-record",
+      "lines": 1,
+      "bytes": 75,
+      "sha256": "fc825b62c43c9a3f32a05deb996523b154e846d91fd7a56e5965edf9fffcdcb5",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-07/grader-session.jsonl",
+      "cycle": "cycle-07",
+      "role": "grader",
+      "kind": "session-transcript",
+      "lines": 11,
+      "bytes": 2933,
+      "sha256": "e8557bc01985c27ccca406d3a4329c451858ed15f738153c85814b1742ac0552",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-07/surprises.md",
+      "cycle": "cycle-07",
+      "role": "audit",
+      "kind": "cycle-audit-record",
+      "lines": 65,
+      "bytes": 7483,
+      "sha256": "238530f274f2a2c38ed935cd254310decaf879325c6aa741f330e1516b86d1df",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-07/verdicts.json",
+      "cycle": "cycle-07",
+      "role": "audit",
+      "kind": "cycle-audit-record",
+      "lines": 179,
+      "bytes": 10183,
+      "sha256": "463a3cc4790da8f20874a17a48639ea5cedbc6176695fe882da64b27ace8a830",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-08/builder-session.jsonl",
+      "cycle": "cycle-08",
+      "role": "builder",
+      "kind": "session-transcript",
+      "lines": 8,
+      "bytes": 2155,
+      "sha256": "f1986d7dacd7e3cc53889f59917e054d064d9c3ddfb43d11df96dc3cb774ee08",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-08/candidate.sha256",
+      "cycle": "cycle-08",
+      "role": "audit",
+      "kind": "cycle-audit-record",
+      "lines": 1,
+      "bytes": 75,
+      "sha256": "3d562e44e8ead1f1405a16e0fe24ccd293b36576c01f5e15dd9824880d304971",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-08/grader-session.jsonl",
+      "cycle": "cycle-08",
+      "role": "grader",
+      "kind": "session-transcript",
+      "lines": 15,
+      "bytes": 3354,
+      "sha256": "27da540bd6c93da1267256bab9af3a62a0160f6774d180401c78df29918404a6",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-08/surprises.md",
+      "cycle": "cycle-08",
+      "role": "audit",
+      "kind": "cycle-audit-record",
+      "lines": 18,
+      "bytes": 2508,
+      "sha256": "d8bc274afeac151a0e43d6218c3c3d6cb54f2d50b6712ddc22bedd0b2b95f793",
+      "secret_scan": "clean"
+    },
+    {
+      "path": "cycle-08/verdicts.json",
+      "cycle": "cycle-08",
+      "role": "audit",
+      "kind": "cycle-audit-record",
+      "lines": 165,
+      "bytes": 8065,
+      "sha256": "9df75b49739400ec65e683d69c55fe9763745a45120a1f9240d55ec87a6789a5",
       "secret_scan": "clean"
     }
   ]
