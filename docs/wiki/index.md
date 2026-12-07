@@ -39,7 +39,8 @@ operating system it is built.
 - Formal behavioral models:
   [`specs/reconciliation-core.allium`](../../specs/reconciliation-core.allium),
   [`specs/bootstrap-fleet.allium`](../../specs/bootstrap-fleet.allium),
-  [`specs/convergers-and-manual-push.allium`](../../specs/convergers-and-manual-push.allium)
+  [`specs/convergers-and-manual-push.allium`](../../specs/convergers-and-manual-push.allium),
+  [`specs/world-harness.allium`](../../specs/world-harness.allium)
 - **Slice 01 (`ready-for-development`):**
   [`01-reconciliation-core`](../plan/01-reconciliation-core/plan.md)
   ([`spec.feature`](../plan/01-reconciliation-core/spec.feature),
@@ -52,3 +53,7 @@ operating system it is built.
   [`03-convergers-vars-and-manual-push`](../plan/03-convergers-vars-and-manual-push/plan.md)
   ([`spec.feature`](../plan/03-convergers-vars-and-manual-push/spec.feature),
   [`decisions.md`](../plan/03-convergers-vars-and-manual-push/decisions.md))
+- **Slice 04 (`ready-for-development`):**
+  [`04-world-harness`](../plan/04-world-harness/plan.md)
+  ([`spec.feature`](../plan/04-world-harness/spec.feature),
+  [`decisions.md`](../plan/04-world-harness/decisions.md))

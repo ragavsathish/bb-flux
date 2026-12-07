@@ -36,20 +36,22 @@
              :requires ([bb-flux.shell :as shell])
              :task     (apply shell/-main "sync-vars" *command-line-args*)}
 
-  test      {:doc      "Run Slices 01–03 acceptance tests + 12 adversarial probes"
+  test      {:doc      "Run Slices 01–04 acceptance tests + 18 adversarial probes"
              :requires ([clojure.test :as t]
                         [bb-flux.reconciliation-core-test]
                         [bb-flux.bootstrap-fleet-test]
                         [bb-flux.convergers-and-manual-push-test]
+                        [bb-flux.world-harness-test]
                         [bb-flux.adversarial-probes-test])
              :task     (let [{:keys [fail error]}
                              (t/run-tests 'bb-flux.reconciliation-core-test
                                           'bb-flux.bootstrap-fleet-test
                                           'bb-flux.convergers-and-manual-push-test
+                                          'bb-flux.world-harness-test
                                           'bb-flux.adversarial-probes-test)]
                          (when (pos? (+ fail error))
                            (System/exit 1)))}
 
-  test-evidence {:doc      "Run Slices 01–03 acceptance tests + 12 adversarial probes + real state.edn checks and record evidence/test-results.json"
+  test-evidence {:doc      "Run Slices 01–04 acceptance tests + 18 adversarial probes + real state.edn checks and record evidence/test-results.json"
                  :requires ([bb-flux.evidence-runner :as ev])
                  :task     (ev/run-and-record!)}}}

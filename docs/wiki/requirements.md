@@ -64,6 +64,12 @@ before being frozen into executable `docs/plan/` slices.
   unprivileged while elevated administrative steps live in a dedicated manual
   push catalog executed only when I explicitly invoke an interactive push
   workflow (locally or against a named remote machine).
+- **UR-13 — Verify reconcilers end-to-end inside a realistic multi-machine simulation world:**
+  As a fleet operator and verification engineer, I want a self-contained,
+  realistic two-machine external integration harness (using real local network
+  daemons and protocols wherever possible plus stateful OS-boundary simulators)
+  that verifies any compliant reconciler against the real catalog and rejects
+  sabotaged implementations without leaking processes or credentials.
 
 ---
 
@@ -91,3 +97,6 @@ before being frozen into executable `docs/plan/` slices.
 | **SR-18** | Managed line declarations insert exact lines at top or bottom of a shared user file without overwriting unmanaged lines, remain idempotent on re-run, and prune only the removed line without deleting the file. | `UR-10`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |
 | **SR-19** | User-space tool-bundle directories and check-then-apply commands execute strictly inside unprivileged user scope, skip apply when check succeeds, and fail pre-flight if elevated execution is requested in automated resources. | `UR-11`, `UR-08`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |
 | **SR-20** | Elevated administrative steps declared in the dedicated manual-push section never run during and never block automated pull; they are previewed read-only or executed only via an explicit interactive operator push command (locally or targeting a named remote host). | `UR-12`, `UR-08`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |
+| **SR-21** | The external integration world harness uses real unprivileged local daemons and protocols (upstream catalog repository, loopback remote-shell server, live identity-agent socket, authenticated local network secret-store service) paired with stateful per-host boundary simulators, with zero in-process mocks inside the system-under-test. | `UR-13`, [`raw/interviews/2026-12-07-owner-world-harness.md`](../../raw/interviews/2026-12-07-owner-world-harness.md) | — |
+| **SR-22** | Every harness run enforces per-session elevation isolation, zero credential leakage across all audit logs and host trees, and complete teardown of all ephemeral daemons and temporary workspaces on normal or failure exit (with optional keep-on-exit workspace inspection). | `UR-13`, [`raw/interviews/2026-12-07-owner-world-harness.md`](../../raw/interviews/2026-12-07-owner-world-harness.md) | — |
+| **SR-23** | The harness supports pluggable system-under-test targeting and proves soundness by passing a compliant reconciler while exiting non-zero against sabotaged reconciler mutants that leak secrets, break idempotency, omit transport option separators, or ignore fault injection. | `UR-13`, [`raw/interviews/2026-12-07-owner-world-harness.md`](../../raw/interviews/2026-12-07-owner-world-harness.md) | — |

@@ -13,6 +13,7 @@
             [bb-flux.reconciliation-core-test]
             [bb-flux.bootstrap-fleet-test]
             [bb-flux.convergers-and-manual-push-test]
+            [bb-flux.world-harness-test]
             [bb-flux.adversarial-probes-test])
   (:import [java.time Instant]))
 
@@ -20,6 +21,7 @@
   ['bb-flux.reconciliation-core-test
    'bb-flux.bootstrap-fleet-test
    'bb-flux.convergers-and-manual-push-test
+   'bb-flux.world-harness-test
    'bb-flux.adversarial-probes-test])
 
 (defn- git-info [repo-root]
