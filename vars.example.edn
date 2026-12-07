@@ -1,5 +1,13 @@
 ;; Copy to ~/.local/state/bb-flux/vars.edn (untracked, stays out of git)
 ;; and fill in your real per-owner values before running `bb reconcile`.
+;;
+;; Values starting with `op://Vault/Item/Field` are resolved strictly in memory via
+;; 1Password CLI (`op read --no-newline`). Keys ending in `-sudo-op` (like `:mini-sudo-op`)
+;; are ignored during unattended pull and used ONLY during interactive `bb push`.
 {:mini-host   "mac-mini.tailnet-name.ts.net"
  :mini-user   "your-username"
- :keeper-sock "/Users/your-username/Library/Group Containers/24N4326939.com.keepersecurity.passwordmanager/keeper-ssh-agent.sock"}
+ ;; Keeper SSH agent socket (or 1Password SSH agent: ~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock)
+ :keeper-sock "/Users/your-username/Library/Group Containers/24N4326939.com.keepersecurity.passwordmanager/keeper-ssh-agent.sock"
+ ;; Optional: 1Password Touch ID ref for single-prompt remote `bb push --host mini` (piped strictly over stdin to `sudo -S -v`):
+ ;; :mini-sudo-op "op://Personal/MacMini/password"
+ }

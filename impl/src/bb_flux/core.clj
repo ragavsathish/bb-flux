@@ -93,6 +93,17 @@
   [s]
   (boolean (and (string? s) (re-matches #"[A-Za-z0-9][A-Za-z0-9._@:-]*" s))))
 
+(defn op-ref?
+  "True when v is a 1Password secret reference URI (op://Vault/Item/Field)."
+  [v]
+  (boolean (and (string? v) (str/starts-with? v "op://"))))
+
+(defn valid-op-ref?
+  "Strict safe 1Password op:// reference: requires op://Vault/Item/Field with safe identifier segments."
+  [s]
+  (boolean (and (string? s)
+                (re-matches #"op://[A-Za-z0-9][A-Za-z0-9._ -]*/[A-Za-z0-9][A-Za-z0-9._ -]*(?:/[A-Za-z0-9][A-Za-z0-9._ -]*)+" s))))
+
 (defn valid-pkg-name?
   "Strict safe package identifier (C2-1 / @item-02-009): rejects quotes, newlines, whitespace, leading dashes."
   [s]
@@ -259,14 +270,16 @@
 
 (defn build-batch-push-script
   "Combine pending manual push steps into one `set -e` shell script with a single upfront `sudo -v`
-   when any step requires elevation (one password / Touch ID prompt per host session)."
-  [steps]
-  (when (seq steps)
-    (let [needs-sudo? (some elevated? steps)
-          parts       (cond-> ["set -e"]
-                        needs-sudo? (conj "sudo -v")
-                        true        (into (map :apply steps)))]
-      (str/join "\n" parts))))
+   (or `sudo -S -p '' -v` when piping password via stdin from 1Password `op read`)."
+  ([steps] (build-batch-push-script steps false))
+  ([steps stdin-sudo?]
+   (when (seq steps)
+     (let [needs-sudo? (some elevated? steps)
+           sudo-line   (if stdin-sudo? "sudo -S -p '' -v" "sudo -v")
+           parts       (cond-> ["set -e"]
+                         needs-sudo? (conj sudo-line)
+                         true        (into (map :apply steps)))]
+       (str/join "\n" parts)))))
 
 (defn render-brewfile
   "Render deterministic sorted Brewfile text for unprivileged packages (@item-02-005)."

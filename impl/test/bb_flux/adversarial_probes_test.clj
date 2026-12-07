@@ -551,3 +551,129 @@
           (is (= :no-op (:outcome r-ok2)))
           (is (= 1 (count @calls))))
         (finally (fs/delete-tree root))))))
+
+(deftest ^{:probe "PROBE-16" :probe-title "1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard)"}
+  probe-16-onepassword-op-vars-harness
+  (testing "PROBE-16: op:// vars resolve in memory via fake op CLI, pull ignores :mini-sudo-op, bad op:// refused"
+    (with-git-env
+      (fn [{:keys [root home local] :as env}]
+        (let [fbin   (str (fs/path root "fake-op-bin"))
+              op-sh  (str (fs/path fbin "op"))
+              op-log (str (fs/path root "op.log"))
+              paths  (core/canonical-paths "bb-flux" home)
+              cat    (core/catalog
+                       (core/vars {:mini-host "<placeholder>"})
+                       (core/profile :workstation
+                         (core/file "~/.config/op-test.conf" "host={{mini-host}}\n")))]
+          (fs/create-dirs fbin)
+          (spit op-sh (str "#!/usr/bin/env bash\n"
+                           "echo \"$*\" >> " op-log "\n"
+                           "if [ \"$3\" = \"op://Personal/MacMini/hostname\" ]; then printf 'mini.op.ts.net'; exit 0; fi\n"
+                           "exit 1\n"))
+          (fs/set-posix-file-permissions op-sh "rwxr-xr-x")
+          (publish! env cat "op-v1")
+          ;; Local vars.edn has op:// for mini-host AND :mini-sudo-op (pull MUST NOT read :mini-sudo-op!)
+          (shell/atomic-spit! (:vars-file paths)
+                              (pr-str {:mini-host "op://Personal/MacMini/hostname"
+                                       :mini-sudo-op "op://Personal/MacMini/password"}))
+          (let [cfg (str (fs/path (repo-root) "impl" "bb.edn"))
+                r   @(proc/process [(bb-binary) "--config" cfg "reconcile"]
+                                   {:dir local
+                                    :extra-env {"HOME" home
+                                                "BB_FLUX_REPO" local
+                                                "BB_FLUX_PROFILE" "workstation"
+                                                "PATH" (str fbin ":" (System/getenv "PATH"))}
+                                    :out :string :err :string})]
+            (is (= 0 (:exit r)) (:err r))
+            (is (= "host=mini.op.ts.net\n" (slurp (shell/expand-path home "~/.config/op-test.conf"))))
+            ;; Confirm op read ran ONLY for hostname and NEVER for :mini-sudo-op during pull
+            (is (= ["read --no-newline op://Personal/MacMini/hostname"]
+                   (str/split-lines (str/trim (slurp op-log))))))
+          ;; Unsafe op:// refs refused pre-flight
+          (doseq [bad ["op://Personal/Item/f;id" "op://-flag/Item/f" "op://only-one" "op://Vault/Item/$(id)"]]
+            (is (false? (core/valid-op-ref? bad)) (str "should reject: " bad)))
+          ;; Failing/locked op exits non-zero cleanly
+          (let [r-fail (shell/resolve-op-vars {:x "op://Personal/Missing/field"}
+                                              (fn [_] {:ok? false :outcome :op-failed :error "locked"}))]
+            (is (false? (:ok? r-fail)))
+            (is (= :op-failed (:outcome r-fail)))))))))
+
+(deftest ^{:probe "PROBE-17" :probe-title "1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks)"}
+  probe-17-onepassword-sudo-stdin-push-harness
+  (testing "PROBE-17: real bb push --host mini fetches 1Password secret once via op read and pipes strictly via stdin"
+    (let [root      (str (fs/create-temp-dir {:prefix "bb-flux-1p-push-"}))
+          home      (str (fs/path root "home"))
+          repo      (str (fs/path root "repo"))
+          fbin      (str (fs/path root "fake-bin"))
+          op-sh     (str (fs/path fbin "op"))
+          ssh-sh    (str (fs/path fbin "ssh"))
+          op-log    (str (fs/path root "op.log"))
+          ssh-argv  (str (fs/path root "ssh-argv.log"))
+          ssh-stdin (str (fs/path root "ssh-stdin.log"))
+          marker    (str (fs/path root "mini-converged"))
+          secret    "s3cr3t-1p-pw-99"
+          paths     (core/canonical-paths "bb-flux" home)
+          cat       (core/catalog
+                      (core/manual
+                        {:type :brew-service :host "mini" :profiles #{:compact} :service "tailscale" :sudo? true}
+                        {:type :cmd :host "mini" :profiles #{:compact}
+                         :name "Keep Mac mini awake"
+                         :check "pmset -g custom | grep -q 'sleep 0'"
+                         :apply "sudo pmset -a sleep 0 disksleep 0 autorestart 1 womp 1"
+                         :sudo? true}))]
+      (fs/create-dirs home)
+      (fs/create-dirs repo)
+      (fs/create-dirs fbin)
+      (spit (str (fs/path repo "state.edn")) (pr-str cat))
+      (shell/atomic-spit! (:vars-file paths) (pr-str {:mini-sudo-op "op://Personal/MacMini/password"}))
+      ;; Fake op shim
+      (spit op-sh (str "#!/usr/bin/env bash\n"
+                       "echo \"$*\" >> " op-log "\n"
+                       "printf '%s' '" secret "'\n"))
+      ;; Fake ssh shim: check commands fail until marker exists; batched apply reads stdin and creates marker
+      (spit ssh-sh (str "#!/usr/bin/env bash\n"
+                        "printf 'ARGV: %s\\n' \"$*\" >> " ssh-argv "\n"
+                        "case \"$*\" in\n"
+                        "  *'sudo -S'*) cat >> " ssh-stdin "; touch " marker "; exit 0 ;;\n"
+                        "  *) test -f " marker "; exit $? ;;\n"
+                        "esac\n"))
+      (fs/set-posix-file-permissions op-sh "rwxr-xr-x")
+      (fs/set-posix-file-permissions ssh-sh "rwxr-xr-x")
+      (try
+        (let [cfg      (str (fs/path (repo-root) "impl" "bb.edn"))
+              run-push (fn []
+                         @(proc/process [(bb-binary) "--config" cfg "push" "--host" "mini"]
+                                        {:dir repo
+                                         :extra-env {"HOME" home
+                                                     "BB_FLUX_REPO" repo
+                                                     "PATH" (str fbin ":" (System/getenv "PATH"))}
+                                         :out :string :err :string}))
+              r1       (run-push)
+              r2       (run-push)
+              argvs    (slurp ssh-argv)
+              stdin-s  (str/trim (slurp ssh-stdin))]
+          ;; Pass 1 succeeded, Pass 2 succeeded
+          (is (= 0 (:exit r1)) (:err r1))
+          (is (= 0 (:exit r2)) (:err r2))
+          ;; op read called ONCE total across both runs (0 times on converged Pass 2!)
+          (is (= ["read --no-newline op://Personal/MacMini/password"]
+                 (str/split-lines (str/trim (slurp op-log)))))
+          ;; Password delivered STRICTLY via stdin and NEVER leaked to ssh argv, stdout, or stderr
+          (is (= secret stdin-s))
+          (is (not (str/includes? argvs secret)))
+          (is (not (str/includes? (str (:out r1) (:err r1)) secret)))
+          (is (str/includes? argvs "ARGV: -- mini set -e"))
+          (is (str/includes? argvs "sudo -S -p '' -v"))
+          (is (str/includes? (:out r2) "(already converged)")))
+        (finally (fs/delete-tree root))))))
+
+(deftest ^{:probe "PROBE-18" :probe-title "Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo)"}
+  probe-18-build-the-world-2mac-integration
+  (testing "PROBE-18: full simulated 2-Mac world converges real state.edn, passes fault injection, and leaks 0 secrets"
+    (let [script (str (fs/path (repo-root) "harness" "world.sh"))
+          r      @(proc/process ["bash" script]
+                                {:dir (repo-root)
+                                 :extra-env {"BB_BIN" (bb-binary)}
+                                 :out :string :err :string})]
+      (is (= 0 (:exit r)) (str (:out r) "\n" (:err r)))
+      (is (str/includes? (:out r) "WORLD OK: 10/10")))))

@@ -366,7 +366,35 @@
            :pruned-lines @pruned-lines :plan plan
            :output (str "[ERROR    ] " err)})))))
 
-(defn- run-reconcile! [{:keys [home-dir status-file vars-file brewfile force? check? sync-fn now-fn expand-fn drift-interval-seconds] :as cfg}]
+(defn op-read!
+  "Read a single 1Password secret reference via `op read --no-newline <ref>` (strict argv, never shell)."
+  [ref]
+  (if-not (core/valid-op-ref? ref)
+    {:ok? false :outcome :refused-op-ref :error (str "unsafe 1Password reference refused: " (pr-str ref))}
+    (let [r (sh-run nil ["op" "read" "--no-newline" ref])]
+      (if (:ok? r)
+        {:ok? true :value (:out r)}
+        {:ok? false :outcome :op-failed :error (str "1Password op read failed for " ref)}))))
+
+(defn- sudo-op-key? [k]
+  (let [n (name k)]
+    (or (= n "sudo-op-ref") (str/ends-with? n "-sudo-op"))))
+
+(defn resolve-op-vars
+  "Resolve op:// references in vars-map strictly in memory via op-fn (skipping *-sudo-op keys on pull)."
+  [vars-map op-fn]
+  (reduce-kv
+    (fn [acc k v]
+      (if (or (not (:ok? acc)) (not (core/op-ref? v)) (sudo-op-key? k))
+        (if (:ok? acc) (assoc-in acc [:vars k] v) acc)
+        (let [r (op-fn v)]
+          (if (:ok? r)
+            (assoc-in acc [:vars k] (:value r))
+            r))))
+    {:ok? true :vars {}}
+    vars-map))
+
+(defn- run-reconcile! [{:keys [home-dir status-file vars-file brewfile force? check? sync-fn op-fn now-fn expand-fn drift-interval-seconds] :as cfg}]
   (let [{:keys [ok? status error]} (read-status status-file)
         lv (when ok? (read-local-vars vars-file))]
     (cond
@@ -387,28 +415,34 @@
             {:exit 1 :outcome :sync-failed :writes 0 :pruned []
              :status (persist-error! status-file status {:type :sync-failed :now (now-fn) :error err} check?)
              :output (str "[ERROR    ] upstream sync failed: " err)})
-          (let [cat  (:catalog synced)
-                prof (active-profile cfg cat)
-                vars (core/merge-vars (:vars cat) (:vars lv))
-                d    (core/decide-after-sync status {:rev (:rev synced) :resources (or (:resources cat) [])
-                                                     :vars vars :profile prof :force? force? :check? check?
-                                                     :home-dir home-dir :expand-fn expand-fn
-                                                     :now (now-fn) :drift-interval-seconds drift-interval-seconds})]
-            (case (:action d)
-              :refuse   {:exit 1 :outcome (:outcome d) :writes 0 :pruned [] :profile prof
-                         :status (persist-error! status-file status {:type :failed :rev (:rev d) :now (now-fn) :error (:error d)} check?)
-                         :output (str "[ERROR    ] " (:error d))}
-              :no-op    {:exit 0 :outcome :no-op :status status :writes 0 :pruned [] :profile prof
-                         :output (format "[NO-OP    ] Already at revision %s" (:rev d))}
-              :preview  (let [paths  (concat (map :resolved (:files d)) (:orphans d))
-                              plan   (core/plan-file-actions (:files d) (:orphans d) (snapshot-files paths))
-                              bf     (:brewfile d)
-                              bf-cur (when (fs/exists? brewfile) (slurp brewfile))
-                              bf-chg (cond (nil? bf) nil (nil? bf-cur) :CREATE (not= bf bf-cur) :UPDATE :else nil)]
-                          {:exit 0 :outcome :preview :status status :writes 0 :pruned [] :profile prof
-                           :plan (assoc plan :brewfile-change bf-chg :brewfile bf)
-                           :output (preview-text plan (assoc d :brewfile-change bf-chg :brewfile-text bf))})
-              :converge (assoc (apply-convergence! cfg status (assoc d :brewfile-text (:brewfile d))) :profile prof))))))))
+          (let [cat      (:catalog synced)
+                prof     (active-profile cfg cat)
+                raw-vars (core/merge-vars (:vars cat) (:vars lv))
+                op-res   (resolve-op-vars raw-vars (or op-fn op-read!))]
+            (if-not (:ok? op-res)
+              {:exit 1 :outcome (:outcome op-res) :writes 0 :pruned [] :profile prof
+               :status (persist-error! status-file status {:type :failed :rev (:rev synced) :now (now-fn) :error (:error op-res)} check?)
+               :output (str "[ERROR    ] " (:error op-res))}
+              (let [vars (:vars op-res)
+                    d    (core/decide-after-sync status {:rev (:rev synced) :resources (or (:resources cat) [])
+                                                         :vars vars :profile prof :force? force? :check? check?
+                                                         :home-dir home-dir :expand-fn expand-fn
+                                                         :now (now-fn) :drift-interval-seconds drift-interval-seconds})]
+                (case (:action d)
+                  :refuse   {:exit 1 :outcome (:outcome d) :writes 0 :pruned [] :profile prof
+                             :status (persist-error! status-file status {:type :failed :rev (:rev d) :now (now-fn) :error (:error d)} check?)
+                             :output (str "[ERROR    ] " (:error d))}
+                  :no-op    {:exit 0 :outcome :no-op :status status :writes 0 :pruned [] :profile prof
+                             :output (format "[NO-OP    ] Already at revision %s" (:rev d))}
+                  :preview  (let [paths  (concat (map :resolved (:files d)) (:orphans d))
+                                  plan   (core/plan-file-actions (:files d) (:orphans d) (snapshot-files paths))
+                                  bf     (:brewfile d)
+                                  bf-cur (when (fs/exists? brewfile) (slurp brewfile))
+                                  bf-chg (cond (nil? bf) nil (nil? bf-cur) :CREATE (not= bf bf-cur) :UPDATE :else nil)]
+                              {:exit 0 :outcome :preview :status status :writes 0 :pruned [] :profile prof
+                               :plan (assoc plan :brewfile-change bf-chg :brewfile bf)
+                               :output (preview-text plan (assoc d :brewfile-change bf-chg :brewfile-text bf))})
+                  :converge (assoc (apply-convergence! cfg status (assoc d :brewfile-text (:brewfile d))) :profile prof))))))))))
 
 (defn- safe-resolve [opts f]
   (try (f (resolve-opts opts))
@@ -469,24 +503,34 @@
         (:ok? (sh-run nil (if remote? ["ssh" "--" (str host) check] ["sh" "-c" check])))))))
 
 (defn run-batch-push!
-  "Execute all pending steps for one host inside a single interactive TTY session (1 sudo -v / Touch ID prompt)."
-  [host script]
-  (let [remote? (remote-host? host)]
-    (if (and remote? (not (core/valid-host-name? (str host))))
-      {:ok? false :error (str "unsafe remote host refused: " (pr-str host))}
-      (let [cmd (if remote? ["ssh" "-t" "--" (str host) script] ["sh" "-c" script])
-            r   @(proc/process cmd {:inherit true})]
-        (if (zero? (:exit r))
-          {:ok? true}
-          {:ok? false :error (str "batched push on '" (or host "local") "' exited " (:exit r))})))))
+  "Execute all pending steps for one host inside a single session:
+   - Interactive TTY (`ssh -t --` / local inherit) when sudo-pw is nil (1 sudo -v / Touch ID prompt).
+   - Stdin-only encrypted pipe (`ssh --` / local sh -c with :in) when sudo-pw is fetched from 1Password `op read`
+     (password NEVER appears in argv, env, or disk)."
+  ([host script] (run-batch-push! host script nil))
+  ([host script sudo-pw]
+   (let [remote? (remote-host? host)]
+     (if (and remote? (not (core/valid-host-name? (str host))))
+       {:ok? false :error (str "unsafe remote host refused: " (pr-str host))}
+       (if sudo-pw
+         (let [cmd (if remote? ["ssh" "--" (str host) script] ["sh" "-c" script])
+               r   @(proc/process cmd {:in (str sudo-pw "\n") :out :string :err :string})]
+           (if (zero? (:exit r))
+             {:ok? true}
+             {:ok? false :error (str "batched sudo-stdin push on '" (or host "local") "' exited " (:exit r))}))
+         (let [cmd (if remote? ["ssh" "-t" "--" (str host) script] ["sh" "-c" script])
+               r   @(proc/process cmd {:inherit true})]
+           (if (zero? (:exit r))
+             {:ok? true}
+             {:ok? false :error (str "batched push on '" (or host "local") "' exited " (:exit r))})))))))
 
 (defn push!
-  "Explicit interactive human push for elevated :manual steps (D3-6 / @item-03-010).
-   Batches all pending steps per host into one `sudo -v` TTY session (1 password/Touch ID prompt total).
+  "Explicit interactive human push for elevated :manual steps (D3-6 / @item-03-010, @item-03-012).
+   Batches all pending steps per host into one `sudo -v` session (or stdin-only `sudo -S` via 1Password `op read`).
    Never invoked by reconcile! or LaunchAgent."
   [opts]
   (safe-resolve opts
-    (fn [{:keys [repo-dir state-rel vars-file target-host dry-run? push-fn check-fn batch-push-fn] :as cfg}]
+    (fn [{:keys [repo-dir state-rel vars-file target-host sudo-op-ref dry-run? push-fn check-fn batch-push-fn op-fn] :as cfg}]
       (let [lv (read-local-vars vars-file)]
         (if-not (:ok? lv)
           {:exit 1 :outcome :corrupt-vars :applied 0 :output (str "[ERROR    ] " (:error lv))}
@@ -509,6 +553,10 @@
               (seq bad-hosts)
               {:exit 1 :outcome :refused-host :applied 0
                :output (str "[ERROR    ] unsafe remote host refused: " (str/join ", " (map pr-str bad-hosts)))}
+
+              (and sudo-op-ref (not (core/valid-op-ref? sudo-op-ref)))
+              {:exit 1 :outcome :refused-op-ref :applied 0
+               :output (str "[ERROR    ] unsafe 1Password reference refused: " (pr-str sudo-op-ref))}
 
               (seq missing)
               {:exit 1 :outcome :refused-vars :applied 0
@@ -541,15 +589,17 @@
                   {:exit 1 :outcome :failed :applied @applied :steps steps :output (str "[ERROR    ] " @err)}
                   {:exit 0 :outcome :pushed :applied @applied :steps steps :output (str/join "\n" @logs)}))
 
-              ;; Default single-session batched push: check all first, then 1 `sudo -v` session per host
+              ;; Default single-session batched push: check all first, then 1 `sudo -v` / `op read -> sudo -S` session per host
               :else
               (let [chk-fn   (or check-fn check-push-step!)
                     b-fn     (or batch-push-fn run-batch-push!)
+                    op-r     (or op-fn op-read!)
                     grouped  (group-by #(or (:host %) "local") steps)
                     applied  (atom 0)
                     sessions (atom 0)
                     logs     (atom [])
-                    err      (atom nil)]
+                    err      (atom nil)
+                    err-out  (atom :failed)]
                 (doseq [[h h-steps] grouped :while (nil? @err)]
                   (let [pending (atom [])]
                     (doseq [st h-steps]
@@ -557,15 +607,26 @@
                         (swap! logs conj (format "[OK       ] %-10s %s (already converged)" h (:name st)))
                         (swap! pending conj st)))
                     (when (seq @pending)
-                      (let [script (core/build-batch-push-script @pending)
-                            r      (do (swap! sessions inc) (b-fn h script))]
-                        (if (:ok? r)
-                          (doseq [st @pending]
-                            (swap! applied inc)
-                            (swap! logs conj (format "[PUSHED   ] %-10s %s" h (:name st))))
-                          (reset! err (:error r)))))))
+                      (let [needs-sudo? (some core/elevated? @pending)
+                            op-uri      (when needs-sudo?
+                                          (or sudo-op-ref
+                                              (get vars (keyword (str h "-sudo-op")))
+                                              (get vars :sudo-op-ref)))
+                            op-pw       (when op-uri (op-r op-uri))]
+                        (if (and op-uri (not (:ok? op-pw)))
+                          (do (reset! err-out (or (:outcome op-pw) :op-failed))
+                              (reset! err (:error op-pw)))
+                          (let [pw     (:value op-pw)
+                                script (core/build-batch-push-script @pending (boolean pw))
+                                r      (do (swap! sessions inc)
+                                           (if pw (b-fn h script pw) (b-fn h script)))]
+                            (if (:ok? r)
+                              (doseq [st @pending]
+                                (swap! applied inc)
+                                (swap! logs conj (format "[PUSHED   ] %-10s %s" h (:name st))))
+                              (reset! err (:error r)))))))))
                 (if @err
-                  {:exit 1 :outcome :failed :applied @applied :sessions @sessions :steps steps
+                  {:exit 1 :outcome @err-out :applied @applied :sessions @sessions :steps steps
                    :output (str "[ERROR    ] " @err)}
                   {:exit 0 :outcome :pushed :applied @applied :sessions @sessions :steps steps
                    :output (str/join "\n" @logs)})))))))))
@@ -649,10 +710,12 @@
       opts
       (let [[a & more] xs]
         (cond
-          (= a "--dry-run") (recur more (assoc opts :dry-run? true))
-          (= a "--host")    (recur (rest more) (assoc opts :target-host (first more)))
-          (str/starts-with? a "--host=") (recur more (assoc opts :target-host (subs a 7)))
-          :else             (recur more opts))))))
+          (= a "--dry-run")                 (recur more (assoc opts :dry-run? true))
+          (= a "--host")                    (recur (rest more) (assoc opts :target-host (first more)))
+          (str/starts-with? a "--host=")    (recur more (assoc opts :target-host (subs a 7)))
+          (= a "--sudo-op-ref")             (recur (rest more) (assoc opts :sudo-op-ref (first more)))
+          (str/starts-with? a "--sudo-op-ref=") (recur more (assoc opts :sudo-op-ref (subs a 14)))
+          :else                             (recur more opts))))))
 
 (defn -main [& args]
   (let [[cmd & rest-args] args
@@ -667,6 +730,6 @@
                 "manual"    (manual! {})
                 "push"      (push! (parse-push-args rest-args))
                 "sync-vars" (sync-vars! (parse-push-args rest-args))
-                {:exit 1 :output "Usage: bb [reconcile [--force] [--check] | check | status | suspend | resume | enroll | manual | push [--host <name>] [--dry-run] | sync-vars --host <name> [--dry-run]]"})]
+                {:exit 1 :output "Usage: bb [reconcile [--force] [--check] | check | status | suspend | resume | enroll | manual | push [--host <name>] [--sudo-op-ref op://...] [--dry-run] | sync-vars --host <name> [--dry-run]]"})]
     (println (:output res))
     (when-not (zero? (:exit res)) (System/exit (:exit res)))))
