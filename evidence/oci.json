@@ -1,0 +1,14 @@
+{
+  "schema": "bb-flux.evidence-oci.v1",
+  "artifact_type": "application/vnd.bb-flux.allure-evidence.v1",
+  "source_commit": "09d7c4e060019106d46b950293b2534035fa322d",
+  "worktree_dirty": true,
+  "manifest_digest": "sha256:b3202ce1a7375deaa3cfa1bedfc8c626c6cf40c1f0acd4c3632d7cacc5741733",
+  "config_digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "allure_results_tar_sha256": "61a63ce4bcac7a44e0d57f5d4da1f019f065901daf366d7dfb850217c4d7ee64",
+  "traceability_sha256": "96b1330704072f17b8df3c73f3be640698c531605f1e663e28c081065d7a5d10",
+  "report_sha256": "fb1ceafd10c85d42228f49b4acdd557874c7bbd8990d1b57e79f8bc87c263460",
+  "ots_register_sha256": "b5d72917a8ecb80a161c7a150f68bbbcb23824cd1808ebf876e0dfdc7e8ab9f8",
+  "layer_count": 4,
+  "pushed": false
+}

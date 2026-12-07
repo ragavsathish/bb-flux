@@ -1,0 +1,1226 @@
+{
+  "schema_version": "bb-flux-traceability/1.0",
+  "generated_at": "2026-12-07T06:04:30.708171323Z",
+  "runtime": {
+    "tool": "babashka",
+    "version": "1.13.230"
+  },
+  "git": {
+    "sha": "09d7c4e060019106d46b950293b2534035fa322d",
+    "short-sha": "09d7c4e",
+    "dirty?": true
+  },
+  "summary": {
+    "raw_sources": 7,
+    "raw_cited": 7,
+    "spec_scenarios": 39,
+    "spec_verified": 39,
+    "ots_items": 9,
+    "ots_risks": 11,
+    "ots_risks_controls_verified": 11,
+    "adversarial_probes": 12,
+    "adversarial_probes_passed": 12,
+    "allure_results_validated": 53,
+    "tests_run": 53,
+    "assertions_passed": 359,
+    "failures": 0,
+    "errors": 0,
+    "real_catalog_ok": true,
+    "gate_passed": true
+  },
+  "allure": {
+    "results_count": 53,
+    "schema_profile": "loyly/allure-lifecycle-result + scope-impact/rdm",
+    "has_executor": true,
+    "has_environment": true
+  },
+  "catalog_check": {
+    "ok?": true,
+    "placeholder-refused?": true,
+    "workstation-preview-exit": 0,
+    "compact-preview-exit": 0,
+    "compact-manual-count": 2,
+    "mini-push-dry-run-count": 2,
+    "total-resources": 32,
+    "total-manual-steps": 2
+  },
+  "raw_evidence": [
+    {
+      "file": "raw/interviews/2026-12-06-owner-bootstrap-intent.md",
+      "sha256": "cab4a7245fabfa072e117ff938842a32da5b4f2c2529c6e5e1463d6b71bbddb6",
+      "cited_by": [
+        "docs/wiki/index.md",
+        "docs/wiki/problem-statements-and-tensions.md",
+        "docs/wiki/reconciliation-and-state.md",
+        "docs/wiki/requirements.md",
+        "docs/plan/01-reconciliation-core/plan.md",
+        "docs/plan/02-bootstrap-enrollment-and-fleet/plan.md"
+      ]
+    },
+    {
+      "file": "raw/interviews/2026-12-06-owner-discovery-process-and-ots-risk.md",
+      "sha256": "68225f4952744e0c6cf726163ef0ec158923e1c9a2c9679757e6e68a84116354",
+      "cited_by": [
+        "spikes/README.md"
+      ]
+    },
+    {
+      "file": "raw/interviews/2026-12-06-owner-privilege-boundary.md",
+      "sha256": "d6273069b4db8c4b70d3842a04e0718e0806a59ea81c4600419ec8b1a0317a9b",
+      "cited_by": [
+        "docs/wiki/index.md",
+        "docs/wiki/problem-statements-and-tensions.md",
+        "docs/wiki/reconciliation-and-state.md",
+        "docs/wiki/requirements.md",
+        "docs/plan/01-reconciliation-core/decisions.md",
+        "docs/plan/01-reconciliation-core/plan.md",
+        "docs/plan/02-bootstrap-enrollment-and-fleet/plan.md"
+      ]
+    },
+    {
+      "file": "raw/sources/2026-12-06-initial-reconciler-notes.md",
+      "sha256": "03e3d539d1b3a785f12bc6a54dc1860005f477cd882e485003e5076625b846b7",
+      "cited_by": [
+        "docs/wiki/fleet-and-profiles.md",
+        "docs/wiki/index.md",
+        "docs/wiki/problem-statements-and-tensions.md",
+        "docs/wiki/reconciliation-and-state.md",
+        "docs/wiki/requirements.md",
+        "docs/plan/01-reconciliation-core/decisions.md",
+        "docs/plan/01-reconciliation-core/plan.md",
+        "docs/plan/02-bootstrap-enrollment-and-fleet/plan.md"
+      ]
+    },
+    {
+      "file": "raw/sources/2026-12-06-owner-brewfile.md",
+      "sha256": "0e807dacab1e8cf1f1e5fa1d8141333aa9fb139a2eb8256fbde27b4510a8ae88",
+      "cited_by": [
+        "docs/plan/03-convergers-vars-and-manual-push/plan.md"
+      ]
+    },
+    {
+      "file": "raw/sources/2026-12-06-owner-full-setup-edn.md",
+      "sha256": "d1211d31d459ebfbe414946b52cd9693601433397ae0f34202593b833b92ea14",
+      "cited_by": [
+        "docs/wiki/requirements.md",
+        "docs/plan/03-convergers-vars-and-manual-push/decisions.md",
+        "docs/plan/03-convergers-vars-and-manual-push/plan.md"
+      ]
+    },
+    {
+      "file": "raw/sources/2026-12-06-owner-global-cli-tools.md",
+      "sha256": "ce85e58fc48d2ae5521d7fbfb4f5f78ae7e1d15dde31ba32a77f525053a9de1e",
+      "cited_by": [
+        "docs/plan/03-convergers-vars-and-manual-push/plan.md"
+      ]
+    }
+  ],
+  "spec_traceability": [
+    {
+      "item": "item-01-001",
+      "slice": "01-reconciliation-core",
+      "title": "Fresh machine reports not-ready baseline status",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 12,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-001-fresh-machine-baseline",
+          "pass": 8,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 141.8,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-002",
+      "slice": "01-reconciliation-core",
+      "title": "First reconciliation bootstraps profile-matched managed files and persists ready status",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 23,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-002-first-reconcile-bootstraps",
+          "pass": 6,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 293.13,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-003",
+      "slice": "01-reconciliation-core",
+      "title": "Repeating forced reconciliation against the same revision is strictly idempotent",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 35,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-003-strict-idempotency",
+          "pass": 3,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 377.66,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-004",
+      "slice": "01-reconciliation-core",
+      "title": "Ready machine at the latest revision short-circuits as a no-op",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 45,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-004-unchanged-revision-noop",
+          "pass": 4,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 501.35,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-005",
+      "slice": "01-reconciliation-core",
+      "title": "Forced reconciliation bypasses the revision cache to repair local drift",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 54,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-005-force-repairs-drift",
+          "pass": 3,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 346.33,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-006",
+      "slice": "01-reconciliation-core",
+      "title": "Upstream sync failure marks not-ready while preserving prior inventory and last applied revision",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 63,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-006-sync-failure-preserves-state",
+          "pass": 5,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 461.13,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-007",
+      "slice": "01-reconciliation-core",
+      "title": "Deleting a managed file from desired state prunes only the orphaned file",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 77,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-007-orphan-pruning-preserves-unmanaged",
+          "pass": 6,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 460.08,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-008",
+      "slice": "01-reconciliation-core",
+      "title": "Profile filtering applies and tracks only resources matching the active machine profile",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 89,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-008-profile-filtering",
+          "pass": 3,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 309.54,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-009",
+      "slice": "01-reconciliation-core",
+      "title": "Suspended machine skips unattended reconciliation without fetching or mutating state",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 100,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-009-suspended-skips-cleanly",
+          "pass": 4,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 819.58,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-010",
+      "slice": "01-reconciliation-core",
+      "title": "Resuming clears only the suspended flag and preserves all other status fields",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 110,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-010-resume-preserves-status",
+          "pass": 3,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 618.71,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-011",
+      "slice": "01-reconciliation-core",
+      "title": "Forced reconciliation while suspended converges drift and keeps suspension active",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 117,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-011-force-while-suspended-keeps-suspended",
+          "pass": 4,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 499.52,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-012",
+      "slice": "01-reconciliation-core",
+      "title": "Partial convergence failure journals written files into inventory and recovers cleanly on retry",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 128,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-012-partial-failure-journals-and-recovers",
+          "pass": 8,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 893.1,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-013",
+      "slice": "01-reconciliation-core",
+      "title": "Resource requiring administrative elevation is refused in unprivileged automation",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 139,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-013-elevation-refused",
+          "pass": 5,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 483.96,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-014",
+      "slice": "01-reconciliation-core",
+      "title": "Check mode previews planned file writes and orphan prunes without mutating disk, working copy, or status",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 150,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-014-check-mode-non-mutating-including-git-head-and-suspended",
+          "pass": 10,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 431.92,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-015",
+      "slice": "01-reconciliation-core",
+      "title": "Status summary prints one scannable line plus an error line when unhealthy",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 160,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-015-status-summary-format",
+          "pass": 4,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 0.09,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-016",
+      "slice": "01-reconciliation-core",
+      "title": "Overlapping mutating reconciliation is refused cleanly while another run holds the machine lock",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 169,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-016-single-flight-lock",
+          "pass": 4,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 164.66,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-017",
+      "slice": "01-reconciliation-core",
+      "title": "Target paths outside the user home directory or using path traversal are refused pre-flight",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 176,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-017-home-containment-refuses-traversal-and-external-paths",
+          "pass": 8,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 628.22,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-01-018",
+      "slice": "01-reconciliation-core",
+      "title": "Duplicate canonical target paths or unsupported resource kinds are refused pre-flight",
+      "spec_file": "docs/plan/01-reconciliation-core/spec.feature",
+      "line": 185,
+      "tests": [
+        {
+          "ns": "bb-flux.reconciliation-core-test",
+          "test": "item-01-018-duplicate-paths-and-unsupported-kinds-refused",
+          "pass": 5,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 880.04,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-001",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Enrolling a machine aligns working copy, deploy credential, state store, and user scheduler label",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 11,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-001-and-002-unprivileged-idempotent-enrollment",
+          "pass": 11,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 143.33,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-002",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Repeating machine bootstrap enrollment is strictly idempotent",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 18,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-001-and-002-unprivileged-idempotent-enrollment",
+          "pass": 11,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 143.33,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-003",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Drift interval triggers convergence even when revision has not changed",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 27,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-003-drift-interval-triggers-convergence",
+          "pass": 5,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 409.26,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-004",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Machine resolves its active profile by deterministic precedence",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 36,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-004-profile-precedence-resolution",
+          "pass": 6,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 397.35,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-005",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Unprivileged package declarations generate a deterministic profile-filtered manifest and converge additively",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 48,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-005-and-007-unprivileged-packages-additive-and-idempotent",
+          "pass": 7,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 368.68,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-006",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Elevated package declarations are refused from unattended automation and surfaced in a manual checklist",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 58,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-006-elevated-packages-refused-and-listed-in-manual-checklist",
+          "pass": 7,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 292.68,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-007",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Repeating forced package convergence when already satisfied performs zero package installs",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 66,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-005-and-007-unprivileged-packages-additive-and-idempotent",
+          "pass": 7,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 368.68,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-008",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Check mode previews planned package manifest changes without running the package manager or mutating disk",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 72,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-008-check-mode-previews-packages-without-invoking-pkg-manager",
+          "pass": 6,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 475.98,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-009",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Unsafe package identifiers containing quotes, newlines, or whitespace are refused pre-flight",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 82,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-009-unsafe-package-name-injection-refused",
+          "pass": 4,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 411.13,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-010",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Switching active profile at the same revision converges the new profile and prunes old profile files",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 90,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-010-profile-switch-at-same-revision-converges-and-prunes",
+          "pass": 8,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 356.34,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-02-011",
+      "slice": "02-bootstrap-enrollment-and-fleet",
+      "title": "Invalid fleet identifiers and symlinked parent directories escaping user home are refused pre-flight",
+      "spec_file": "docs/plan/02-bootstrap-enrollment-and-fleet/spec.feature",
+      "line": 98,
+      "tests": [
+        {
+          "ns": "bb-flux.bootstrap-fleet-test",
+          "test": "item-02-011-invalid-fleet-id-and-symlink-parent-escape-refused",
+          "pass": 13,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 327.87,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-001",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Local variables override catalog defaults and expand templates cleanly",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 8,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-001-local-vars-override-and-expand",
+          "pass": 6,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 3.23,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-002",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Missing or unreplaced placeholder variable fails pre-flight before any write",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 16,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-002-unresolved-or-placeholder-vars-refused-preflight",
+          "pass": 4,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 1.5,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-003",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Managed directories and files converge explicit POSIX permissions inside user home",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 24,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-003-dirs-and-files-converge-posix-modes-idempotently",
+          "pass": 10,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 5.28,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-004",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Directory or tool-bundle path outside user home or invalid permission mode is refused pre-flight",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 31,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-004-invalid-mode-or-out-of-home-dir-refused",
+          "pass": 3,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 3.75,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-005",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Managed lines splice idempotently at top and bottom without clobbering unmanaged content",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 37,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-005-lines-splice-top-and-bottom-idempotently",
+          "pass": 6,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 4.88,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-006",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Removing a managed line declaration prunes only that line without deleting the shared file",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 45,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-006-orphan-line-pruned-without-deleting-host-file",
+          "pass": 5,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 3.43,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-007",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Unprivileged user-space tool-bundle directory converges idempotently",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 52,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-007-unprivileged-bun-bundle-converges-idempotently",
+          "pass": 5,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 3.4,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-008",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Unprivileged check-then-apply command skips apply when check passes and refuses elevated commands",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 59,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-008-unprivileged-cmd-check-then-apply-and-sudo-refusal",
+          "pass": 7,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 17.76,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-009",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Dedicated manual-push catalog does not block automated pull and surfaces in manual checklist",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 66,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-009-manual-section-non-blocking-for-pull",
+          "pass": 6,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 2.72,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-03-010",
+      "slice": "03-convergers-vars-and-manual-push",
+      "title": "Explicit interactive push command previews in dry-run and executes idempotently when invoked",
+      "spec_file": "docs/plan/03-convergers-vars-and-manual-push/spec.feature",
+      "line": 73,
+      "tests": [
+        {
+          "ns": "bb-flux.convergers-and-manual-push-test",
+          "test": "item-03-010-explicit-manual-push-dry-run-and-idempotent-apply",
+          "pass": 8,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 0.8,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    }
+  ],
+  "risk_traceability": [
+    {
+      "id": "RISK-OTS-001",
+      "ots_id": "OTS-01",
+      "category": "safety",
+      "initial": "Minor/Unlikely=Low",
+      "residual": "Minor/Rare=Low",
+      "decision": "acceptable",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-01-002",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-002-first-reconcile-bootstraps"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-01-003",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-003-strict-idempotency"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-002",
+      "ots_id": "OTS-03",
+      "category": "security",
+      "initial": "Minor/Likely=Medium",
+      "residual": "Minor/Rare=Low",
+      "decision": "acceptable",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-01-013",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-013-elevation-refused"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-003",
+      "ots_id": "OTS-03",
+      "category": "safety",
+      "initial": "Serious/Possible=High",
+      "residual": "Serious/Rare=Low",
+      "decision": "acceptable",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-01-007",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-007-orphan-pruning-preserves-unmanaged"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-004",
+      "ots_id": "OTS-03",
+      "category": "security",
+      "initial": "Critical/Unlikely=High",
+      "residual": "Critical/Rare=Medium",
+      "decision": "justify",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-01-006",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-006-sync-failure-preserves-state"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-01-013",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-013-elevation-refused"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-005",
+      "ots_id": "OTS-03",
+      "category": "security",
+      "initial": "Serious/Possible=High",
+      "residual": "Serious/Unlikely=Medium",
+      "decision": "justify",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-01-005",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-005-force-repairs-drift"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-006",
+      "ots_id": "OTS-04",
+      "category": "security",
+      "initial": "Critical/Possible=High",
+      "residual": "Critical/Rare=Medium",
+      "decision": "justify",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-01-006",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-006-sync-failure-preserves-state"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-01-013",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-013-elevation-refused"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-007",
+      "ots_id": "OTS-06",
+      "category": "security",
+      "initial": "Serious/Likely=High",
+      "residual": "Serious/Rare=Low",
+      "decision": "acceptable",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-01-013",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-013-elevation-refused"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-008",
+      "ots_id": "OTS-07",
+      "category": "security",
+      "initial": "Critical/Unlikely=High",
+      "residual": "Critical/Rare=Medium",
+      "decision": "justify",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-03-007",
+          "tests": [
+            "bb-flux.convergers-and-manual-push-test/item-03-007-unprivileged-bun-bundle-converges-idempotently"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-01-013",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-013-elevation-refused"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-009",
+      "ots_id": "OTS-08",
+      "category": "security",
+      "initial": "Serious/Possible=High",
+      "residual": "Serious/Rare=Low",
+      "decision": "acceptable",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-03-003",
+          "tests": [
+            "bb-flux.convergers-and-manual-push-test/item-03-003-dirs-and-files-converge-posix-modes-idempotently"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-03-009",
+          "tests": [
+            "bb-flux.convergers-and-manual-push-test/item-03-009-manual-section-non-blocking-for-pull"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-03-010",
+          "tests": [
+            "bb-flux.convergers-and-manual-push-test/item-03-010-explicit-manual-push-dry-run-and-idempotent-apply"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-010",
+      "ots_id": "OTS-08",
+      "category": "security",
+      "initial": "Minor/Possible=Medium",
+      "residual": "Minor/Rare=Low",
+      "decision": "acceptable",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-03-001",
+          "tests": [
+            "bb-flux.convergers-and-manual-push-test/item-03-001-local-vars-override-and-expand"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-03-002",
+          "tests": [
+            "bb-flux.convergers-and-manual-push-test/item-03-002-unresolved-or-placeholder-vars-refused-preflight"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    },
+    {
+      "id": "RISK-OTS-011",
+      "ots_id": "OTS-09",
+      "category": "security",
+      "initial": "Serious/Possible=High",
+      "residual": "Serious/Rare=Low",
+      "decision": "acceptable",
+      "status": "proposed",
+      "controls": [
+        {
+          "control": "item-03-008",
+          "tests": [
+            "bb-flux.convergers-and-manual-push-test/item-03-008-unprivileged-cmd-check-then-apply-and-sudo-refusal"
+          ],
+          "verified": true
+        },
+        {
+          "control": "item-01-013",
+          "tests": [
+            "bb-flux.reconciliation-core-test/item-01-013-elevation-refused"
+          ],
+          "verified": true
+        }
+      ],
+      "all_controls_verified": true
+    }
+  ],
+  "adversarial_probes": [
+    {
+      "probe": "PROBE-01",
+      "title": "Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push)",
+      "test": "probe-01-blackbox-cli-subprocess-lifecycle",
+      "assertions": 18,
+      "duration_ms": 1182.5,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-02",
+      "title": "8-way concurrent OS subprocess storm on machine advisory lock",
+      "test": "probe-02-multiprocess-concurrency-storm",
+      "assertions": 4,
+      "duration_ms": 554.05,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-03",
+      "title": "Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal",
+      "test": "probe-03-symlink-and-traversal-escape-arsenal",
+      "assertions": 16,
+      "duration_ms": 8.02,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-04",
+      "title": "Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes",
+      "test": "probe-04-elevation-evasion-probes",
+      "assertions": 20,
+      "duration_ms": 8.24,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-05",
+      "title": "Brewfile Ruby DSL & option-injection package name probes",
+      "test": "probe-05-brewfile-injection-probes",
+      "assertions": 14,
+      "duration_ms": 0.23,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-06",
+      "title": "Template variable edge cases (regex chars $1/\\, non-recursive expansion, corrupt vars.edn)",
+      "test": "probe-06-template-variable-edge-cases",
+      "assertions": 4,
+      "duration_ms": 4.06,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-07",
+      "title": "Real state.edn full convergence, double-apply idempotency & 3-way drift repair",
+      "test": "probe-07-real-state-edn-convergence-idempotency-and-drift",
+      "assertions": 19,
+      "duration_ms": 18.31,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-08",
+      "title": "Line splicer adversarial edge cases (no trailing NL, CRLF, collision, multi-line injection)",
+      "test": "probe-08-line-splicer-edge-cases",
+      "assertions": 4,
+      "duration_ms": 4.03,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-09",
+      "title": "Mid-apply package/cmd failure journaling & clean retry recovery",
+      "test": "probe-09-mid-apply-failure-journaling-and-recovery",
+      "assertions": 7,
+      "duration_ms": 3.83,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-10",
+      "title": "Git force-push / non-fast-forward rejection in both check and reconcile",
+      "test": "probe-10-git-force-push-rejection",
+      "assertions": 6,
+      "duration_ms": 464.04,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-11",
+      "title": "Read-only 0444 managed file update & directory-at-line-target resilience",
+      "test": "probe-11-readonly-and-directory-obstacle-resilience",
+      "assertions": 4,
+      "duration_ms": 6.25,
+      "verdict": "pass"
+    },
+    {
+      "probe": "PROBE-12",
+      "title": "Real bun-converge! SHA-256 stamp idempotency & manifest invalidation probe",
+      "test": "probe-12-real-bun-converge-stamp-idempotency",
+      "assertions": 7,
+      "duration_ms": 227.19,
+      "verdict": "pass"
+    }
+  ]
+}
