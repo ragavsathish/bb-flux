@@ -64,7 +64,7 @@
       (is (= :tap (:pkg-kind (first (:resources c)))))
       (is (= :cask (:pkg-kind (last (:resources c))))))))
 
-(deftest item-02-001-and-002-unprivileged-idempotent-enrollment
+(deftest ^{:items ["item-02-001" "item-02-002"]} item-02-001-and-002-unprivileged-idempotent-enrollment
   (with-env [env]
     (testing "@item-02-001: Enrollment aligns all operational surfaces to canonical fleet-id without elevation"
       (let [r1    (shell/enroll! (:opts env))
@@ -84,7 +84,7 @@
         (is (= 0 (:exit r2)))
         (is (= 0 (:writes r2)))))))
 
-(deftest item-02-003-drift-interval-triggers-convergence
+(deftest ^{:items ["item-02-003"]} item-02-003-drift-interval-triggers-convergence
   (with-env [env]
     (let [clock (atom "2026-12-06T00:00:00Z")
           opts  (assoc (:opts env) :profile :workstation :drift-interval-seconds (* 24 3600) :now-fn #(deref clock))
@@ -104,7 +104,7 @@
         (is (= :reconciled (:outcome r25)))
         (is (= "clean\n" (slurp p)))))))
 
-(deftest item-02-004-profile-precedence-resolution
+(deftest ^{:items ["item-02-004"]} item-02-004-profile-precedence-resolution
   (with-env [env]
     (publish! env (catalog
                     (hosts {"compact-host" :compact "primary-host" :workstation})
@@ -124,7 +124,7 @@
     (let [r3 (shell/reconcile! (assoc (:opts env) :profile :compact :force? true))]
       (is (= :compact (:profile r3))))))
 
-(deftest item-02-005-and-007-unprivileged-packages-additive-and-idempotent
+(deftest ^{:items ["item-02-005" "item-02-007"]} item-02-005-and-007-unprivileged-packages-additive-and-idempotent
   (with-env [env]
     (let [calls (atom [])
           installed (atom false)
@@ -151,7 +151,7 @@
         (is (false? (:packages-installed? r2)))
         (is (= 0 (:writes r2)))))))
 
-(deftest item-02-006-elevated-packages-refused-and-listed-in-manual-checklist
+(deftest ^{:items ["item-02-006"]} item-02-006-elevated-packages-refused-and-listed-in-manual-checklist
   (with-env [env]
     (let [pkg-called (atom false)
           cat (catalog
@@ -172,7 +172,7 @@
         (is (str/includes? (:output m) "kernel-driver"))
         (is (not (str/includes? (:output m) "ripgrep")))))))
 
-(deftest item-02-008-check-mode-previews-packages-without-invoking-pkg-manager
+(deftest ^{:items ["item-02-008"]} item-02-008-check-mode-previews-packages-without-invoking-pkg-manager
   (with-env [env]
     (let [pkg-called (atom false)
           rev1 (publish! env (catalog) "rev-101")]
@@ -187,7 +187,7 @@
         (is (str/includes? (:output r) "ripgrep"))
         (is (= rev1 (get-in (shell/status! (:opts env)) [:status :last-applied-rev])))))))
 
-(deftest item-02-009-unsafe-package-name-injection-refused
+(deftest ^{:items ["item-02-009"]} item-02-009-unsafe-package-name-injection-refused
   (with-env [env]
     (let [pkg-called (atom false)
           rev1 (publish! env (catalog) "rev-101")]
@@ -200,7 +200,7 @@
         (is (false? @pkg-called))
         (is (= rev1 (get-in r [:status :last-applied-rev])))))))
 
-(deftest item-02-010-profile-switch-at-same-revision-converges-and-prunes
+(deftest ^{:items ["item-02-010"]} item-02-010-profile-switch-at-same-revision-converges-and-prunes
   (with-env [env]
     (let [p-ws (shell/expand-path (:home env) "~/.config/ws-only.conf")
           p-cp (shell/expand-path (:home env) "~/.config/cp-only.conf")]
@@ -219,7 +219,7 @@
         (is (not (fs/exists? p-ws)))
         (is (= :compact (get-in r2 [:status :last-applied-profile])))))))
 
-(deftest item-02-011-invalid-fleet-id-and-symlink-parent-escape-refused
+(deftest ^{:items ["item-02-011"]} item-02-011-invalid-fleet-id-and-symlink-parent-escape-refused
   (with-env [env]
     ;; Invalid fleet identifiers refused cleanly without stacktrace
     (doseq [bad ["../escape" "a/b" ".." "." "has space"]]

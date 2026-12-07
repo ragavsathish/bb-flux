@@ -16,6 +16,9 @@ distilled.
 ## Captured Sources (`raw/sources/`)
 
 - [`sources/2026-12-06-initial-reconciler-notes.md`](sources/2026-12-06-initial-reconciler-notes.md) — Verbatim initial design notes covering consistent fleet/operational naming across clone path, deploy key, and scheduled job identity, plus continuous-reconciliation primitives (revision tracking, persisted status & inventory, orphan file pruning, suspend/resume, forced reconciliation, and daily operator workflow).
+- [`sources/2026-12-06-owner-brewfile.md`](sources/2026-12-06-owner-brewfile.md) — Verbatim owner Mac baseline Brewfile (1 tap, 9 CLI/VM formulae, 1 font cask, 4 desktop app casks, 3 AI agent/IDE casks; all unprivileged per `Q9`).
+- [`sources/2026-12-06-owner-global-cli-tools.md`](sources/2026-12-06-owner-global-cli-tools.md) — Verbatim owner `global-cli-tools` `package.json` (`@mariozechner/pi-coding-agent`, `@mariozechner/pi-durable`) tracked as a managed file for now, plus `tap "borkdude/brew"` confirmation.
+- [`sources/2026-12-06-owner-full-setup-edn.md`](sources/2026-12-06-owner-full-setup-edn.md) — Verbatim owner full MacBook Air + Mac mini EDN catalog (`:vars`, `:dir`, `:file` with `:mode`, `:line`, `:bun-bundle`, `:cmd`, `:brew-service`, and elevated steps) plus architectural decisions (pure pull for unprivileged, "Sudo is push", and untracked machine-local variable overrides).
 
 ## Discovery Interviews (`raw/interviews/`)
 

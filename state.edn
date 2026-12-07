@@ -1,0 +1,133 @@
+;; Desired-state catalog for bb-flux (Slices 01, 02 & 03).
+;; Architecture:
+;;   - Unprivileged convergence is PULL (each Mac reconciles its own profile via LaunchAgent).
+;;   - Privileged (sudo) administration is explicit interactive PUSH (`bb push --host mini`).
+;;   - Private hostnames/usernames/sockets live in untracked `~/.local/state/bb-flux/vars.edn`
+;;     (see `vars.example.edn`), overriding the placeholders in `:vars` below.
+;;
+;; Grounded in:
+;;   - raw/sources/2026-12-06-owner-brewfile.md
+;;   - raw/sources/2026-12-06-owner-global-cli-tools.md
+;;   - raw/sources/2026-12-06-owner-full-setup-edn.md
+{:hosts {}
+
+ :vars
+ {:mini-host   "<mac-mini-tailscale-name>"
+  :mini-user   "<your-username>"
+  :keeper-sock "<path-to-keeper-ssh-agent.sock>"}
+
+ :resources
+ [;; --- Shared Homebrew packages (unprivileged, both MacBook Air :workstation & Mac mini :compact) ---
+  {:type :package :pkg-kind :tap  :name "borkdude/brew"           :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :tap  :name "oven-sh/bun"             :profiles #{:workstation :compact}}
+
+  {:type :package :pkg-kind :brew :name "zsh"                     :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "git"                     :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "babashka"                :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "bun"                     :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "ripgrep"                 :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "fd"                      :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "docker"                  :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "docker-compose"          :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "lima"                    :profiles #{:workstation :compact}}
+
+  {:type :package :pkg-kind :cask :name "font-source-code-pro"    :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "iterm2"                  :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "zed"                     :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "keeper-password-manager" :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "brave-browser"           :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "antigravity"             :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "codex"                   :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :cask :name "claude-code"             :profiles #{:workstation :compact}}
+
+  ;; --- MacBook Air (:workstation) unprivileged pull resources ---
+  {:type :dir :path "~/.ssh/config.d" :mode "rwx------" :profiles #{:workstation}}
+  {:type :dir :path "~/.config/zsh"   :mode "rwx------" :profiles #{:workstation}}
+
+  {:type :file
+   :id :ssh-keeper-mini
+   :path "~/.ssh/config.d/keeper-mini"
+   :mode "rw-------"
+   :profiles #{:workstation}
+   :content "Host *\n    IdentityAgent \"{{keeper-sock}}\"\n\nHost mini\n    HostName {{mini-host}}\n    User {{mini-user}}\n    ForwardAgent yes\n    ServerAliveInterval 30\n    ServerAliveCountMax 3\n"}
+
+  {:type :line
+   :id :ssh-include-config-d
+   :path "~/.ssh/config"
+   :line "Include config.d/*"
+   :position :top
+   :profiles #{:workstation}}
+
+  {:type :file
+   :id :zsh-keeper
+   :path "~/.config/zsh/keeper.zsh"
+   :profiles #{:workstation}
+   :content "[ -S \"{{keeper-sock}}\" ] && export SSH_AUTH_SOCK=\"{{keeper-sock}}\"\n"}
+
+  {:type :line
+   :id :zshrc-source-keeper
+   :path "~/.zshrc"
+   :line "[ -f ~/.config/zsh/keeper.zsh ] && source ~/.config/zsh/keeper.zsh"
+   :profiles #{:workstation}}
+
+  ;; Global CLI tools manifest + unprivileged Bun bundle
+  {:type :file
+   :id :global-cli-tools-manifest
+   :path "~/mac-setup/bun-global/package.json"
+   :profiles #{:workstation}
+   :content "{\n  \"name\": \"global-cli-tools\",\n  \"private\": true,\n  \"dependencies\": {\n    \"@mariozechner/pi-coding-agent\": \"*\",\n    \"@mariozechner/pi-durable\": \"*\"\n  }\n}\n"}
+
+  {:type :bun-bundle
+   :id :bun-global-cli-tools
+   :dir "~/mac-setup/bun-global"
+   :profiles #{:workstation}}
+
+  {:type :file
+   :id :zsh-bun-global
+   :path "~/.config/zsh/bun-global.zsh"
+   :profiles #{:workstation}
+   :content "export PATH=\"$HOME/mac-setup/bun-global/node_modules/.bin:$PATH\"\n"}
+
+  {:type :line
+   :id :zshrc-source-bun-global
+   :path "~/.zshrc"
+   :line "[ -f ~/.config/zsh/bun-global.zsh ] && source ~/.config/zsh/bun-global.zsh"
+   :profiles #{:workstation}}
+
+  ;; Brave external extension (Keeper)
+  {:type :file
+   :id :brave-keeper-extension
+   :path "~/Library/Application Support/BraveSoftware/Brave-Browser/External Extensions/bfogiafebfohielmmehodmfbbebbbpei.json"
+   :profiles #{:workstation}
+   :content "{\"external_update_url\": \"https://clients2.google.com/service/update2/crx\"}\n"}
+
+  ;; Unprivileged Lima + Docker context convergence
+  {:type :cmd
+   :id :lima-docker-vm
+   :name "Start Lima Docker VM"
+   :check "limactl list -q | grep -qx docker"
+   :apply "limactl start --name=docker --tty=false template://docker"
+   :profiles #{:workstation}}
+
+  {:type :cmd
+   :id :docker-lima-context
+   :name "Configure Docker context for Lima"
+   :check "docker context ls -q | grep -qx lima-docker"
+   :apply "docker context create lima-docker --docker \"host=unix://$HOME/.lima/docker/sock/docker.sock\" && docker context use lima-docker"
+   :profiles #{:workstation}}]
+
+ ;; --- Privileged / sudo steps: NEVER run on pull; execute explicitly via `bb push --host mini` ---
+ :manual
+ [{:type :brew-service
+   :host "mini"
+   :service "tailscale"
+   :sudo? true
+   :profiles #{:compact}}
+
+  {:type :cmd
+   :host "mini"
+   :name "Keep Mac mini awake"
+   :check "pmset -g custom | grep -q 'sleep[[:space:]]*0'"
+   :apply "sudo pmset -a sleep 0 disksleep 0 autorestart 1 womp 1"
+   :sudo? true
+   :profiles #{:compact}}]}

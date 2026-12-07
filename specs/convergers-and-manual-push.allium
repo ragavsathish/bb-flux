@@ -1,0 +1,57 @@
+-- Formal behavioral model for Slice 03: Convergers, Local Variables, and Manual Push
+-- Grounded in docs/wiki/requirements.md (UR-08..UR-12, SR-15..SR-20)
+-- Stack-free behavioral specification.
+
+entity VariableContext {
+  catalog_defaults: Map<Symbol, String?>
+  local_overrides:  Map<Symbol, String>
+  merged:           Map<Symbol, String?>   -- local_overrides win over catalog_defaults
+}
+
+entity ManagedDirectory {
+  canonical_path: Path
+  mode:           PermissionMode?
+  profiles:       Set<Profile>
+}
+
+entity ManagedLine {
+  canonical_path: Path
+  line_text:      String
+  position:       top | bottom
+  profiles:       Set<Profile>
+}
+
+entity ToolBundle {
+  canonical_dir: Path
+  profiles:      Set<Profile>
+}
+
+entity CheckApplyCommand {
+  name:               String
+  check_cmd:          String
+  apply_cmd:          String
+  requires_elevation: Boolean
+  profiles:           Set<Profile>
+}
+
+entity ManualPushStep {
+  name:      String
+  host:      String?                       -- optional named remote machine for interactive push
+  check_cmd: String?
+  apply_cmd: String
+  profiles:  Set<Profile>
+}
+
+-- Invariants:
+-- 1. Every referenced template variable {{k}} in matched resources must resolve to a
+--    non-blank concrete string (never an angle-bracket placeholder <...>); otherwise
+--    pre-flight fails before any write.
+-- 2. Managed directories, managed files, managed lines, and tool-bundle directories
+--    must resolve strictly inside the user's home directory (after symlink ancestry resolution).
+-- 3. A managed line declaration may not share a canonical path with a full-ownership managed file.
+-- 4. Line pruning operates exclusively on previously tracked (path, line_text) tuples and
+--    never deletes the host file or any unmanaged lines.
+-- 5. Automated pull reconciliation refuses any resource in `resources` marked elevated or
+--    invoking an elevation wrapper, and never executes entries from `manual`.
+-- 6. Elevated steps in `manual` run only through the explicit interactive operator push
+--    command, honoring read-only preview mode and check-before-apply idempotency.

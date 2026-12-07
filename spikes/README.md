@@ -1,7 +1,8 @@
 # Technical Discovery (`spikes/`)
 
-Per Löyly Discovery §7 (`loyly/docs/wow/discovery.md`), **Technical Discovery**
-is strictly separated from **User / Domain Discovery**:
+Per Löyly Discovery §7 (`loyly/docs/wow/discovery.md`) and owner directives in
+[`raw/interviews/2026-12-06-owner-discovery-process-and-ots-risk.md`](../raw/interviews/2026-12-06-owner-discovery-process-and-ots-risk.md),
+**Technical Discovery** is strictly separated from **User / Domain Discovery**:
 
 - **User / Domain Discovery (stack-free, enforced by `harness/check-docs.sh`):**
   `raw/`, `docs/wiki/`, `docs/architecture/`, `docs/plan/`, and `specs/`.

@@ -1,0 +1,9 @@
+# Generated raw test/Allure/OCI blobs (rebuilt deterministically by ./harness/verify.sh)
+evidence/allure-results/
+evidence/oci-layout/
+evidence/test-results.json
+evidence/allure-report/
+
+# Local private overrides (never commit)
+vars.edn
+.DS_Store

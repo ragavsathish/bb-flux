@@ -1,5 +1,5 @@
 (ns bb-flux.core
-  "KISS, pure portable Clojure core + declarative DSL for Slices 01 & 02.
+  "KISS, pure portable Clojure core + declarative DSL for Slices 01, 02 & 03.
    Zero Babashka-specific imports: runs identically on Babashka (bb) and JVM Clojure (clj)."
   (:require [clojure.set :as set]
             [clojure.string :as str])
@@ -7,15 +7,39 @@
 
 ;; --- Declarative Clojure DSL (compiles to plain EDN data) ---
 
-(defn file [path content & {:keys [id profiles requires-elevation]}]
+(defn file [path content & {:keys [id profiles mode requires-elevation sudo?]}]
   (cond-> {:type :file :path path :content (str content) :profiles (set (map keyword profiles))}
     id                 (assoc :id id)
-    requires-elevation (assoc :requires-elevation true)))
+    mode               (assoc :mode mode)
+    (or requires-elevation sudo?) (assoc :requires-elevation true)))
 
-(defn- make-pkg [pkg-kind pkg-name & {:keys [id profiles requires-elevation]}]
+(defn dir [path & {:keys [id profiles mode requires-elevation sudo?]}]
+  (cond-> {:type :dir :path path :profiles (set (map keyword profiles))}
+    id                 (assoc :id id)
+    mode               (assoc :mode mode)
+    (or requires-elevation sudo?) (assoc :requires-elevation true)))
+
+(defn line [path text & {:keys [id profiles position requires-elevation sudo?]}]
+  (cond-> {:type :line :path path :line (str text) :profiles (set (map keyword profiles))}
+    id                 (assoc :id id)
+    position           (assoc :position position)
+    (or requires-elevation sudo?) (assoc :requires-elevation true)))
+
+(defn bun-bundle [dir-path & {:keys [id profiles requires-elevation sudo?]}]
+  (cond-> {:type :bun-bundle :dir dir-path :profiles (set (map keyword profiles))}
+    id                 (assoc :id id)
+    (or requires-elevation sudo?) (assoc :requires-elevation true)))
+
+(defn cmd [cmd-name check-cmd apply-cmd & {:keys [id profiles requires-elevation sudo?]}]
+  (cond-> {:type :cmd :name (str cmd-name) :check (str check-cmd) :apply (str apply-cmd)
+           :profiles (set (map keyword profiles))}
+    id                 (assoc :id id)
+    (or requires-elevation sudo?) (assoc :requires-elevation true)))
+
+(defn- make-pkg [pkg-kind pkg-name & {:keys [id profiles requires-elevation sudo?]}]
   (cond-> {:type :package :pkg-kind pkg-kind :name (str pkg-name) :profiles (set (map keyword profiles))}
     id                 (assoc :id id)
-    requires-elevation (assoc :requires-elevation true)))
+    (or requires-elevation sudo?) (assoc :requires-elevation true)))
 
 (defn tap  [name & opts] (apply make-pkg :tap  name opts))
 (defn pkg  [name & opts] (apply make-pkg :brew name opts))
@@ -24,21 +48,40 @@
 (defn hosts [host->profile]
   {::hosts (into {} (map (fn [[h p]] [(str h) (keyword p)]) host->profile))})
 
+(defn vars [m]
+  {::vars (into {} (map (fn [[k v]] [(keyword k) v]) m))})
+
+(defn manual [& steps]
+  {::manual (vec (flatten steps))})
+
 (defn profile [p & resources]
   (let [ps (if (set? p) (set (map keyword p)) #{(keyword p)})]
     (mapv #(update % :profiles (fnil into #{}) ps) (flatten resources))))
 
 (defn catalog [& entries]
-  (let [flat  (flatten entries)
-        hmaps (filter ::hosts flat)
-        res   (vec (remove ::hosts flat))]
+  (let [flat   (flatten entries)
+        hmaps  (filter ::hosts flat)
+        vmaps  (filter ::vars flat)
+        mmaps  (filter ::manual flat)
+        res    (vec (remove #(or (::hosts %) (::vars %) (::manual %)) flat))]
     (cond-> {:resources res}
-      (seq hmaps) (assoc :hosts (apply merge (map ::hosts hmaps))))))
+      (seq hmaps) (assoc :hosts (apply merge (map ::hosts hmaps)))
+      (seq vmaps) (assoc :vars (apply merge (map ::vars vmaps)))
+      (seq mmaps) (assoc :manual (vec (mapcat ::manual mmaps))))))
 
-;; --- Status, Canonical Paths, Profile Resolution & Drift ---
+;; --- Status, Canonical Paths, Profile Resolution, Vars & Drift ---
 
 (def default-fleet-name "bb-flux")
-(def supported-kinds #{:file :package})
+(def supported-kinds #{:file :package :dir :line :bun-bundle :cmd})
+(def ^:private sudo-re #"(?i)(?:^|[^A-Za-z0-9_-])(?:sudo|doas|pkexec)(?:$|[^A-Za-z0-9_-])|with\s+administrator\s+privileges")
+(def ^:private template-re #"\{\{([A-Za-z0-9_.-]+)\}\}")
+
+(defn elevated? [r]
+  (boolean (or (:requires-elevation r)
+               (:sudo? r)
+               (and (= :cmd (:type r))
+                    (or (re-find sudo-re (str (:check r)))
+                        (re-find sudo-re (str (:apply r))))))))
 
 (defn valid-fleet-name?
   "Strict safe fleet identifier (C2-3 / @item-02-011): rejects slashes, traversal, spaces."
@@ -46,20 +89,84 @@
   (boolean (and (string? s) (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]*" s) (not (#{"." ".."} s)))))
 
 (defn valid-pkg-name?
-  "Strict safe package identifier (C2-1 / @item-02-009): rejects quotes, newlines, whitespace."
+  "Strict safe package identifier (C2-1 / @item-02-009): rejects quotes, newlines, whitespace, leading dashes."
   [s]
-  (boolean (and (string? s) (re-matches #"[A-Za-z0-9@._/+-]+" s))))
+  (boolean (and (string? s) (re-matches #"[A-Za-z0-9@][A-Za-z0-9@._/+-]*" s))))
+
+(defn- octal-digit->rwx [ch]
+  (let [n (- (int ch) (int \0))]
+    (str (if (pos? (bit-and n 4)) \r \-)
+         (if (pos? (bit-and n 2)) \w \-)
+         (if (pos? (bit-and n 1)) \x \-))))
+
+(defn parse-mode
+  "Normalize optional POSIX permission mode ('rwx------', 'rw-------', '0700', '600') to 9-char symbolic."
+  [m]
+  (cond
+    (nil? m) nil
+    (not (string? m)) ::invalid
+    (re-matches #"[r-][w-][x-][r-][w-][x-][r-][w-][x-]" m) m
+    (re-matches #"0?[0-7]{3}" m)
+    (let [oct (if (= 4 (count m)) (subs m 1) m)]
+      (apply str (map octal-digit->rwx oct)))
+    :else ::invalid))
+
+(defn merge-vars
+  "Overlay untracked local variable overrides over catalog defaults (D3-1)."
+  [catalog-vars local-vars]
+  (into {} (map (fn [[k v]] [(keyword k) v]) (merge (or catalog-vars {}) (or local-vars {})))))
+
+(defn placeholder-value? [v]
+  (or (nil? v)
+      (str/blank? (str v))
+      (boolean (re-matches #"<[^<>]+>" (str/trim (str v))))))
+
+(defn render-template
+  "Expand {{var}} placeholders; fail with :missing list if any key is unset or still a <placeholder>."
+  [s vars-map]
+  (if-not (string? s)
+    {:ok? true :text s}
+    (let [missing (atom [])
+          out (str/replace s template-re
+                           (fn [[_ k]]
+                             (let [kw (keyword k)
+                                   v  (get vars-map kw)]
+                               (if (placeholder-value? v)
+                                 (do (swap! missing conj kw) (str "{{" k "}}"))
+                                 (str v)))))]
+      (if (seq @missing)
+        {:ok? false :missing (vec (distinct @missing))}
+        {:ok? true :text out}))))
+
+(defn- expand-resource-templates [r vars-map]
+  (let [fields (case (:type r)
+                 :file       [:path :content]
+                 :dir        [:path]
+                 :line       [:path :line]
+                 :bun-bundle [:dir]
+                 :cmd        [:check :apply]
+                 [])]
+    (reduce (fn [{:keys [res missing]} k]
+              (if-let [v (get res k)]
+                (let [tr (render-template (str v) vars-map)]
+                  (if (:ok? tr)
+                    {:res (assoc res k (:text tr)) :missing missing}
+                    {:res res :missing (into missing (:missing tr))}))
+                {:res res :missing missing}))
+            {:res r :missing []}
+            fields)))
 
 (defn default-status []
   {:ready? false :suspended? false :last-applied-rev nil :last-attempted-rev nil
-   :last-applied-profile nil :inventory #{} :last-reconcile nil :error nil})
+   :last-applied-profile nil :inventory #{} :line-inventory #{} :last-reconcile nil :error nil})
 
 (defn normalize-status [m]
   (-> (merge (default-status) (or m {}))
-      (update :inventory #(set (or % #{})))))
+      (update :inventory #(set (or % #{})))
+      (update :line-inventory #(set (or % #{})))))
 
 (defn canonical-paths
-  "Derive all per-machine operational surfaces from one canonical fleet identifier (D6/D2-1)."
+  "Derive all per-machine operational surfaces from one canonical fleet identifier (D6/D2-1/D3-1)."
   [fleet-name home-dir]
   (let [fleet (or fleet-name default-fleet-name)
         _     (when-not (valid-fleet-name? fleet)
@@ -74,6 +181,7 @@
      :status-file     (str sdir "/status.edn")
      :lock-file       (str sdir "/reconcile.lock")
      :profile-file    (str sdir "/profile")
+     :vars-file       (str sdir "/vars.edn")
      :brewfile        (str sdir "/Brewfile")
      :scheduler-label lbl
      :scheduler-plist (str home "/Library/LaunchAgents/" lbl ".plist")}))
@@ -108,17 +216,48 @@
   (let [prof (keyword active-profile)]
     (filterv #(contains? (set (map keyword (:profiles %))) prof) resources)))
 
+(defn normalize-manual-step
+  "Normalize a manual-push step (including :brew-service shorthand) into {:name :host :check :apply}."
+  [step]
+  (if (= :brew-service (:type step))
+    (let [svc (str (:service step))]
+      (assoc step
+             :name  (or (:name step) (str "Start service " svc))
+             :check (or (:check step) (str "brew services info " svc " --json | grep -q '\"running\": true'"))
+             :apply (or (:apply step) (str (when (elevated? step) "sudo ") "brew services start " svc))))
+    step))
+
 (defn manual-checklist
-  "Return matched resources requiring administrative elevation for manual execution (@item-02-006)."
-  [resources active-profile]
-  (filterv :requires-elevation (filter-profile resources active-profile)))
+  "Return elevated/manual items for active profile (D2-3 / D3-6 / @item-02-006, @item-03-009).
+   Accepts either a catalog map ({:resources ... :manual ...}) or a resources vector."
+  ([catalog-or-resources active-profile]
+   (if (map? catalog-or-resources)
+     (let [from-res (filterv elevated? (filter-profile (or (:resources catalog-or-resources) []) active-profile))
+           from-man (mapv normalize-manual-step (filter-profile (or (:manual catalog-or-resources) []) active-profile))]
+       (into from-res from-man))
+     (filterv elevated? (filter-profile (or catalog-or-resources []) active-profile)))))
+
+(defn render-manual-step
+  "Render template placeholders in a normalized manual step."
+  [step vars-map]
+  (let [norm (normalize-manual-step step)
+        fields [:host :check :apply :service]]
+    (reduce (fn [{:keys [step missing]} k]
+              (if-let [v (get step k)]
+                (let [tr (render-template (str v) vars-map)]
+                  (if (:ok? tr)
+                    {:step (assoc step k (:text tr)) :missing missing}
+                    {:step step :missing (into missing (:missing tr))}))
+                {:step step :missing missing}))
+            {:step norm :missing []}
+            fields)))
 
 (defn render-brewfile
   "Render deterministic sorted Brewfile text for unprivileged packages (@item-02-005)."
   [packages]
   (let [rank {:tap 0 :brew 1 :cask 2}
         unpriv (->> packages
-                    (remove :requires-elevation)
+                    (remove elevated?)
                     (sort-by (fn [{:keys [pkg-kind name]}] [(get rank pkg-kind 9) (str name)])))]
     (when (seq unpriv)
       (str (str/join "\n" (map #(format "%s \"%s\"" (name (:pkg-kind %)) (:name %)) unpriv)) "\n"))))
@@ -145,34 +284,88 @@
          "</dict>\n</plist>\n")))
 
 (defn validate-matched
-  "Pre-flight guard: rejects elevated items (Q9), unsupported kinds, unsafe package names
-   (@item-02-009), out-of-home paths/symlink escapes (@item-01-017/@item-02-011), and duplicates."
-  [matched home-dir expand-fn]
-  (let [elevated    (filterv :requires-elevation matched)
-        bad-kinds   (filterv #(not (contains? supported-kinds (:type %))) matched)
-        files       (mapv #(assoc % :resolved (expand-fn (:path %))) (filter #(= :file (:type %)) matched))
-        pkgs        (filterv #(= :package (:type %)) matched)
-        bad-pkgs    (filterv #(not (valid-pkg-name? (:name %))) pkgs)
-        out-of-home (filterv #(not (within-home? home-dir (:resolved %))) files)
-        dup-files   (->> files (map :resolved) frequencies (filter #(> (val %) 1)) (map key) sort vec)
-        dup-pkgs    (->> pkgs (map (juxt :pkg-kind :name)) frequencies (filter #(> (val %) 1)) (map key) sort vec)]
-    (cond
-      (seq elevated)    {:ok? false :outcome :refused-elevation
+  "Pre-flight guard: rejects elevated items (Q9), unsupported kinds, unresolved {{vars}},
+   invalid modes, unsafe package names, out-of-home paths/symlink escapes, and collisions."
+  ([matched home-dir expand-fn] (validate-matched matched home-dir expand-fn {}))
+  ([matched home-dir expand-fn vars-map]
+   (let [elevated   (filterv elevated? matched)
+         bad-kinds  (filterv #(not (contains? supported-kinds (:type %))) matched)
+         expanded   (mapv #(expand-resource-templates % vars-map) matched)
+         missing-vs (vec (distinct (mapcat :missing expanded)))
+         items      (mapv :res expanded)
+         dirs       (mapv #(assoc % :resolved (expand-fn (:path %)) :mode-str (parse-mode (:mode %)))
+                          (filter #(= :dir (:type %)) items))
+         files      (mapv #(assoc % :resolved (expand-fn (:path %)) :mode-str (parse-mode (:mode %)))
+                          (filter #(= :file (:type %)) items))
+         lines      (mapv #(assoc % :resolved (expand-fn (:path %)) :position (or (:position %) :bottom))
+                          (filter #(= :line (:type %)) items))
+         bundles    (mapv #(assoc % :resolved (expand-fn (:dir %)))
+                          (filter #(= :bun-bundle (:type %)) items))
+         cmds       (filterv #(= :cmd (:type %)) items)
+         pkgs       (filterv #(= :package (:type %)) items)
+         bad-pkgs   (filterv #(not (valid-pkg-name? (:name %))) pkgs)
+         bad-modes  (filterv #(= ::invalid (:mode-str %)) (concat dirs files))
+         bad-lines  (filterv #(or (not (#{:top :bottom} (:position %)))
+                                  (str/includes? (str (:line %)) "\n")
+                                  (str/includes? (str (:line %)) "\r")) lines)
+         bad-cmds   (filterv #(or (str/blank? (str (:check %))) (str/blank? (str (:apply %)))) cmds)
+         out-home   (filterv #(not (within-home? home-dir (:resolved %)))
+                             (concat dirs files lines bundles))
+         dup-files  (->> files (map :resolved) frequencies (filter #(> (val %) 1)) (map key) sort vec)
+         dup-dirs   (->> dirs (map :resolved) frequencies (filter #(> (val %) 1)) (map key) sort vec)
+         dup-lines  (->> lines (map (juxt :resolved :line)) frequencies (filter #(> (val %) 1)) (map key) vec)
+         dup-pkgs   (->> pkgs (map (juxt :pkg-kind :name)) frequencies (filter #(> (val %) 1)) (map key) sort vec)
+         line-coll  (vec (sort (set/intersection (set (map :resolved files)) (set (map :resolved lines)))))]
+     (cond
+       (seq elevated)   {:ok? false :outcome :refused-elevation
                          :error (str "elevated privilege resource refused in unprivileged mode: "
-                                     (str/join ", " (map #(or (:id %) (:name %) (:path %) "unnamed") elevated)))}
-      (seq bad-kinds)   {:ok? false :outcome :refused-catalog
+                                     (str/join ", " (map #(or (:id %) (:name %) (:service %) (:path %) "unnamed") elevated)))}
+       (seq bad-kinds)  {:ok? false :outcome :refused-catalog
                          :error (str "unsupported resource kind: " (str/join ", " (map (comp name :type) bad-kinds)))}
-      (seq bad-pkgs)    {:ok? false :outcome :refused-pkg-name
+       (seq missing-vs) {:ok? false :outcome :refused-vars
+                         :error (str "unresolved template variable(s): " (str/join ", " (map name missing-vs))
+                                     " (override in local vars.edn)")}
+       (seq bad-modes)  {:ok? false :outcome :refused-catalog
+                         :error (str "invalid POSIX mode refused: " (str/join ", " (map (comp pr-str :mode) bad-modes)))}
+       (seq bad-lines)  {:ok? false :outcome :refused-catalog
+                         :error "invalid line resource (must be single-line with position :top or :bottom)"}
+       (seq bad-cmds)   {:ok? false :outcome :refused-catalog
+                         :error "invalid command resource (requires non-blank :check and :apply)"}
+       (seq bad-pkgs)   {:ok? false :outcome :refused-pkg-name
                          :error (str "unsafe package identifier refused: " (str/join ", " (map (comp pr-str :name) bad-pkgs)))}
-      (seq out-of-home) {:ok? false :outcome :refused-path
-                         :error (str "target path outside user home refused: " (str/join ", " (map :path out-of-home)))}
-      (seq dup-files)   {:ok? false :outcome :refused-duplicate
+       (seq out-home)   {:ok? false :outcome :refused-path
+                         :error (str "target path outside user home refused: "
+                                     (str/join ", " (map #(or (:path %) (:dir %)) out-home)))}
+       (seq dup-files)  {:ok? false :outcome :refused-duplicate
                          :error (str "duplicate canonical target path refused: " (str/join ", " dup-files))}
-      (seq dup-pkgs)    {:ok? false :outcome :refused-duplicate
+       (seq dup-dirs)   {:ok? false :outcome :refused-duplicate
+                         :error (str "duplicate directory declaration refused: " (str/join ", " dup-dirs))}
+       (seq line-coll)  {:ok? false :outcome :refused-duplicate
+                         :error (str "line resource collides with managed file path: " (str/join ", " line-coll))}
+       (seq dup-lines)  {:ok? false :outcome :refused-duplicate
+                         :error (str "duplicate line declaration refused: " (str/join ", " (map pr-str dup-lines)))}
+       (seq dup-pkgs)   {:ok? false :outcome :refused-duplicate
                          :error (str "duplicate package declaration refused: " (str/join ", " (map pr-str dup-pkgs)))}
-      :else             {:ok? true :files files :packages pkgs})))
+       :else            {:ok? true :dirs dirs :files files :lines lines :bundles bundles :cmds cmds :packages pkgs}))))
 
-;; --- Pure Control Decider & State Transitions ---
+;; --- Pure Line Splicer, Control Decider & State Transitions ---
+
+(defn apply-lines-to-text
+  "Pure idempotent line splicer & orphan-line pruner (D3-3 / @item-03-005, @item-03-006)."
+  [existing-text line-specs orphan-lines]
+  (let [drop-set (set orphan-lines)
+        initial  (if (or (nil? existing-text) (empty? existing-text))
+                   []
+                   (vec (remove drop-set (str/split-lines existing-text))))
+        final    (reduce (fn [acc {:keys [line position]}]
+                           (if (some #(= % line) acc)
+                             acc
+                             (if (= :top position)
+                               (into [line] acc)
+                               (conj acc line))))
+                         initial
+                         line-specs)]
+    (if (seq final) (str (str/join "\n" final) "\n") "")))
 
 (defn decide-gate [status {:keys [force? check?]}]
   (if (and (:suspended? status) (not force?) (not check?))
@@ -180,21 +373,26 @@
     {:action :sync}))
 
 (defn decide-after-sync
-  [status {:keys [rev resources profile force? check? home-dir expand-fn now drift-interval-seconds]}]
+  [status {:keys [rev resources vars profile force? check? home-dir expand-fn now drift-interval-seconds]}]
   (let [prof    (keyword profile)
         matched (filter-profile resources prof)
-        valid   (validate-matched matched home-dir expand-fn)]
+        valid   (validate-matched matched home-dir expand-fn (or vars {}))]
     (if-not (:ok? valid)
       (assoc valid :action :refuse :rev rev)
-      (let [{:keys [files packages]} valid
-            target-inv (set (map :resolved files))
-            orphans    (vec (sort (set/difference (set (:inventory status)) target-inv)))
-            brewfile   (render-brewfile packages)
-            expired?   (drift-expired? (:last-reconcile status) now drift-interval-seconds)]
+      (let [{:keys [dirs files lines bundles cmds packages]} valid
+            target-inv      (set (map :resolved files))
+            orphans         (vec (sort (set/difference (set (:inventory status)) target-inv)))
+            target-line-inv (set (map (juxt :resolved :line) lines))
+            orphan-lines    (vec (sort (set/difference (set (:line-inventory status)) target-line-inv)))
+            brewfile        (render-brewfile packages)
+            expired?        (drift-expired? (:last-reconcile status) now drift-interval-seconds)
+            payload         {:rev rev :profile prof :dirs dirs :files files :lines lines
+                             :bundles bundles :cmds cmds :packages packages :brewfile brewfile
+                             :target-inv target-inv :orphans orphans
+                             :target-line-inv target-line-inv :orphan-lines orphan-lines}]
         (cond
           check?
-          {:action :preview :rev rev :profile prof :files files :packages packages :brewfile brewfile
-           :target-inv target-inv :orphans orphans}
+          (assoc payload :action :preview)
 
           (and (:ready? status)
                (= rev (:last-applied-rev status))
@@ -204,21 +402,20 @@
           {:action :no-op :rev rev :profile prof}
 
           :else
-          {:action :converge :rev rev :profile prof :files files :packages packages :brewfile brewfile
-           :target-inv target-inv :orphans orphans})))))
+          (assoc payload :action :converge))))))
 
 (defn plan-file-actions [files orphans existing-map]
-  (let [base (reduce (fn [acc {:keys [resolved content id]}]
+  (let [base (reduce (fn [acc {:keys [resolved content id mode-str]}]
                        (let [cur (get existing-map resolved ::absent)]
                          (cond
-                           (= cur ::absent) (update acc :creates conj {:path resolved :content (str content) :id id})
-                           (= cur content)  (update acc :unchanged conj {:path resolved :id id})
-                           :else            (update acc :updates conj {:path resolved :content (str content) :id id}))))
+                           (= cur ::absent) (update acc :creates conj {:path resolved :content (str content) :id id :mode-str mode-str})
+                           (= cur content)  (update acc :unchanged conj {:path resolved :id id :mode-str mode-str})
+                           :else            (update acc :updates conj {:path resolved :content (str content) :id id :mode-str mode-str}))))
                      {:creates [] :updates [] :unchanged []}
                      files)]
     (assoc base :prunes (filterv #(not= ::absent (get existing-map % ::absent)) orphans))))
 
-(defn evolve [status {:keys [type rev profile inventory path now error]}]
+(defn evolve [status {:keys [type rev profile inventory line-inventory path now error]}]
   (let [st (normalize-status status)]
     (case type
       :suspend     (assoc st :suspended? true)
@@ -229,9 +426,12 @@
       :reconciled  {:ready? true :suspended? (boolean (:suspended? st))
                     :last-applied-rev rev :last-attempted-rev rev
                     :last-applied-profile profile
-                    :inventory (set inventory) :last-reconcile now :error nil}
+                    :inventory (set inventory)
+                    :line-inventory (set (or line-inventory (:line-inventory st)))
+                    :last-reconcile now :error nil}
       :failed      (assoc st :ready? false :last-attempted-rev rev
                           :inventory (set (or inventory (:inventory st)))
+                          :line-inventory (set (or line-inventory (:line-inventory st)))
                           :last-reconcile now :error error))))
 
 (defn format-status [status]

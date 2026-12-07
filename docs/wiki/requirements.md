@@ -45,6 +45,25 @@ before being frozen into executable `docs/plan/` slices.
   As a fleet operator, I want automated bootstrap and background reconciliation
   to run strictly in standard user scope with zero privilege escalation, keeping
   any elevated administrative actions explicitly manual.
+- **UR-09 — Parameterize declarative files with untracked machine-local variables:**
+  As a fleet operator, I want to substitute named template placeholders from
+  catalog defaults merged with an untracked machine-local override file so
+  private hostnames, account names, and local paths stay out of the shared
+  desired-state repository.
+- **UR-10 — Converge user-scope directories, permissions, and shared-file lines safely:**
+  As a fleet operator, I want to declare user-scope directories with explicit
+  permissions, managed files with explicit permissions, and single-line entries
+  in shared user-owned files (pinned at the top or appended at the bottom)
+  without clobbering unmanaged content.
+- **UR-11 — Converge secondary user-space tool bundles and idempotent commands:**
+  As a fleet operator, I want to converge unprivileged user-space tool-bundle
+  directories and unprivileged check-then-apply commands idempotently inside the
+  same reconciliation loop.
+- **UR-12 — Separate automated unprivileged pull from interactive elevated push:**
+  As a fleet operator, I want automated background pull to stay strictly
+  unprivileged while elevated administrative steps live in a dedicated manual
+  push catalog executed only when I explicitly invoke an interactive push
+  workflow (locally or against a named remote machine).
 
 ---
 
@@ -67,3 +86,8 @@ before being frozen into executable `docs/plan/` slices.
 | **SR-13** | Running bootstrap or forced reconciliation twice in succession against the same revision produces zero net changes on the second pass (`apply(apply(state)) == apply(state)`). | `UR-07`, [reconciliation-and-state.md](reconciliation-and-state.md) | Pending `Q3`, `Q8` |
 | **SR-14** | Re-running bootstrap after an interrupted initial bootstrap converges cleanly to the same ready state without manual cleanup or duplicate artifacts. | `UR-07`, [reconciliation-and-state.md](reconciliation-and-state.md) | Pending `Q5`, `Q8` |
 | **SR-15** | Automated bootstrap and background reconciliation execute entirely within unprivileged user scope without invoking administrative elevation; any privileged operation is rejected from unattended runs and left strictly manual. | `UR-08`, [reconciliation-and-state.md](reconciliation-and-state.md) | Resolved (`Q9`) |
+| **SR-16** | Template placeholders in managed content resolve from catalog variable defaults overlaid with an untracked machine-local override file; missing, empty, or unreplaced placeholder tokens fail pre-flight validation before any write. | `UR-09`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |
+| **SR-17** | Managed directories and files enforce home-directory containment and converge optional permission modes idempotently without exposing secrets or escaping user scope. | `UR-10`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |
+| **SR-18** | Managed line declarations insert exact lines at top or bottom of a shared user file without overwriting unmanaged lines, remain idempotent on re-run, and prune only the removed line without deleting the file. | `UR-10`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |
+| **SR-19** | User-space tool-bundle directories and check-then-apply commands execute strictly inside unprivileged user scope, skip apply when check succeeds, and fail pre-flight if elevated execution is requested in automated resources. | `UR-11`, `UR-08`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |
+| **SR-20** | Elevated administrative steps declared in the dedicated manual-push section never run during and never block automated pull; they are previewed read-only or executed only via an explicit interactive operator push command (locally or targeting a named remote host). | `UR-12`, `UR-08`, [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../raw/sources/2026-12-06-owner-full-setup-edn.md) | — |

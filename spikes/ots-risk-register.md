@@ -103,6 +103,61 @@ risks:
     controls: [item-01-013]
     residual: {probability: Rare}
     status: proposed
+
+  - id: RISK-OTS-008
+    category: security
+    stride: Tampering
+    ots_id: OTS-07
+    hazard: "Unpinned '*' npm ranges in global-cli-tools/package.json or compromised npm releases installed by bun install."
+    situation: "A newly bootstrapped workstation runs bun install against an unpinned global CLI manifest and pulls a compromised package release."
+    harm: "Malicious JavaScript CLI code executes in user scope with access to local developer files."
+    severity: Critical
+    probability: Unlikely
+    controls: [item-03-007, item-01-013]
+    residual: {probability: Rare}
+    acceptance:
+      by: "PENDING: Fleet Owner"
+      rationale: "ALARP with Bun's default untrusted lifecycle-script blocking, isolated home-contained bundle directory, SHA-256 manifest stamp avoiding repeated unattended installs, and optional bun.lock pinning."
+    status: proposed
+
+  - id: RISK-OTS-009
+    category: security
+    stride: Elevation of privilege
+    ots_id: OTS-08
+    hazard: "Loose SSH config permissions or accidental execution of remote sudo push during unattended background pull."
+    situation: "Background reconciliation writes world-readable SSH config files (rejected by OpenSSH) or triggers remote sudo steps without interactive operator approval."
+    harm: "Broken SSH connectivity or unauthorized unattended privilege escalation on a fleet host."
+    severity: Serious
+    probability: Possible
+    controls: [item-03-003, item-03-009, item-03-010]
+    residual: {probability: Rare}
+    status: proposed
+
+  - id: RISK-OTS-010
+    category: security
+    stride: Information disclosure
+    ots_id: OTS-08
+    hazard: "Private Tailscale hostnames, usernames, or Keeper socket paths committed to git or written as raw <placeholder> tokens."
+    situation: "An operator runs reconcile without configuring local vars.edn or commits private machine identifiers directly into state.edn."
+    harm: "Exposure of private infrastructure metadata in git history or broken SSH/shell configuration."
+    severity: Minor
+    probability: Possible
+    controls: [item-03-001, item-03-002]
+    residual: {probability: Rare}
+    status: proposed
+
+  - id: RISK-OTS-011
+    category: security
+    stride: Elevation of privilege
+    ots_id: OTS-09
+    hazard: "Arbitrary shell :cmd resource in automated pull invokes sudo or destructive elevation."
+    situation: "An operator copies a privileged pmset or system service command into automated :resources instead of :manual."
+    harm: "Violation of the unprivileged pull boundary (Q9) during background LaunchAgent runs."
+    severity: Serious
+    probability: Possible
+    controls: [item-03-008, item-01-013]
+    residual: {probability: Rare}
+    status: proposed
 ---
 
 # Lean OTS Risk Register (`RMF-OTS-001`)

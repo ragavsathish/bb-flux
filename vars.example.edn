@@ -1,0 +1,5 @@
+;; Copy to ~/.local/state/bb-flux/vars.edn (untracked, stays out of git)
+;; and fill in your real per-owner values before running `bb reconcile`.
+{:mini-host   "mac-mini.tailnet-name.ts.net"
+ :mini-user   "your-username"
+ :keeper-sock "/Users/your-username/Library/Group Containers/24N4326939.com.keepersecurity.passwordmanager/keeper-ssh-agent.sock"}

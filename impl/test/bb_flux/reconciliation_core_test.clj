@@ -61,7 +61,7 @@
       (is (= #{:workstation :compact} (:profiles (first (:resources c)))))
       (is (= #{:workstation} (:profiles (second (:resources c))))))))
 
-(deftest item-01-001-fresh-machine-baseline
+(deftest ^{:items ["item-01-001"]} item-01-001-fresh-machine-baseline
   (with-env [env]
     (let [{:keys [exit status output]} (shell/status! (:opts env))]
       (is (= 0 exit))
@@ -73,7 +73,7 @@
       (is (str/includes? output "LAST: never"))
       (is (not (str/includes? output "ERROR:"))))))
 
-(deftest item-01-002-first-reconcile-bootstraps
+(deftest ^{:items ["item-01-002"]} item-01-002-first-reconcile-bootstraps
   (with-env [env]
     (let [rev (publish! env (catalog (profile #{:workstation :compact}
                                        (file "~/.config/aliases.sh" "alias ll='ls -la'\n"))) "rev-101")
@@ -86,7 +86,7 @@
       (is (= rev (get-in res [:status :last-applied-rev]) (get-in res [:status :last-attempted-rev])))
       (is (= #{p} (get-in res [:status :inventory]))))))
 
-(deftest item-01-003-strict-idempotency
+(deftest ^{:items ["item-01-003"]} item-01-003-strict-idempotency
   (with-env [env]
     (publish! env (catalog (profile :workstation (file "~/.config/aliases.sh" "alias ll='ls -la'\n"))) "rev-101")
     (let [r1 (shell/reconcile! (assoc (:opts env) :force? true))
@@ -95,7 +95,7 @@
       (is (= 1 (:writes r1)))
       (is (= 0 (:writes r2))))))
 
-(deftest item-01-004-unchanged-revision-noop
+(deftest ^{:items ["item-01-004"]} item-01-004-unchanged-revision-noop
   (with-env [env]
     (let [rev (publish! env (catalog (profile :workstation (file "~/.config/aliases.sh" "v1\n"))) "rev-101")
           _   (shell/reconcile! (:opts env))
@@ -105,7 +105,7 @@
       (is (= 0 (:writes r2)))
       (is (str/includes? (:output r2) rev)))))
 
-(deftest item-01-005-force-repairs-drift
+(deftest ^{:items ["item-01-005"]} item-01-005-force-repairs-drift
   (with-env [env]
     (let [rev (publish! env (catalog (profile :workstation (file "~/.config/aliases.sh" "v1\n"))) "rev-101")
           p   (shell/expand-path (:home env) "~/.config/aliases.sh")]
@@ -116,7 +116,7 @@
         (is (= "v1\n" (slurp p)))
         (is (= rev (get-in r2 [:status :last-applied-rev])))))))
 
-(deftest item-01-006-sync-failure-preserves-state
+(deftest ^{:items ["item-01-006"]} item-01-006-sync-failure-preserves-state
   (with-env [env]
     (let [rev1 (publish! env (catalog (profile :workstation (file "~/.config/aliases.sh" "v1\n"))) "rev-101")
           p    (shell/expand-path (:home env) "~/.config/aliases.sh")]
@@ -132,7 +132,7 @@
         (is (= rev1 (get-in r2 [:status :last-applied-rev]) (get-in r2 [:status :last-attempted-rev])))
         (is (= #{p} (get-in r2 [:status :inventory])))))))
 
-(deftest item-01-007-orphan-pruning-preserves-unmanaged
+(deftest ^{:items ["item-01-007"]} item-01-007-orphan-pruning-preserves-unmanaged
   (with-env [env]
     (let [p-keep (shell/expand-path (:home env) "~/.config/aliases.sh")
           p-drop (shell/expand-path (:home env) "~/.config/editor.conf")
@@ -151,7 +151,7 @@
         (is (= rev2 (get-in r2 [:status :last-applied-rev])))
         (is (= #{p-keep} (get-in r2 [:status :inventory])))))))
 
-(deftest item-01-008-profile-filtering
+(deftest ^{:items ["item-01-008"]} item-01-008-profile-filtering
   (with-env [env]
     (publish! env (catalog (profile :workstation (file "~/.config/portable.conf" "1\n"))
                            (profile #{:workstation :compact} (file "~/.config/shared.env" "2\n"))) "rev-201")
@@ -160,7 +160,7 @@
       (is (= #{(shell/expand-path (:home env) "~/.config/shared.env")} (get-in r [:status :inventory])))
       (is (not (fs/exists? (shell/expand-path (:home env) "~/.config/portable.conf")))))))
 
-(deftest item-01-009-suspended-skips-cleanly
+(deftest ^{:items ["item-01-009"]} item-01-009-suspended-skips-cleanly
   (with-env [env]
     (let [rev1   (publish! env (catalog (profile :workstation (file "~/.config/aliases.sh" "v1\n"))) "rev-101")
           _      (shell/reconcile! (:opts env))
@@ -172,7 +172,7 @@
       (is (false? @synced))
       (is (= rev1 (get-in r [:status :last-applied-rev]))))))
 
-(deftest item-01-010-resume-preserves-status
+(deftest ^{:items ["item-01-010"]} item-01-010-resume-preserves-status
   (with-env [env]
     (let [rev1 (publish! env (catalog (profile :workstation (file "~/.config/aliases.sh" "v1\n"))) "rev-101")]
       (shell/reconcile! (:opts env))
@@ -182,7 +182,7 @@
         (is (true? (get-in res [:status :ready?])))
         (is (= rev1 (get-in res [:status :last-applied-rev])))))))
 
-(deftest item-01-011-force-while-suspended-keeps-suspended
+(deftest ^{:items ["item-01-011"]} item-01-011-force-while-suspended-keeps-suspended
   (with-env [env]
     (let [rev1 (publish! env (catalog (profile :workstation (file "~/.config/aliases.sh" "v1\n"))) "rev-101")
           p    (shell/expand-path (:home env) "~/.config/aliases.sh")]
@@ -195,7 +195,7 @@
         (is (= rev1 (get-in r [:status :last-applied-rev])))
         (is (true? (get-in r [:status :suspended?])))))))
 
-(deftest item-01-012-partial-failure-journals-and-recovers
+(deftest ^{:items ["item-01-012"]} item-01-012-partial-failure-journals-and-recovers
   (with-env [env]
     (let [rev1   (publish! env (catalog) "rev-101")
           _      (shell/reconcile! (:opts env))
@@ -217,7 +217,7 @@
         (is (true? (get-in r3 [:status :ready?])))
         (is (= rev3 (get-in r3 [:status :last-applied-rev])))))))
 
-(deftest item-01-013-elevation-refused
+(deftest ^{:items ["item-01-013"]} item-01-013-elevation-refused
   (with-env [env]
     (let [rev1 (publish! env (catalog) "rev-101")
           _    (shell/reconcile! (:opts env))
@@ -231,7 +231,7 @@
       (is (= rev2 (get-in r2 [:status :last-attempted-rev])))
       (is (= rev1 (get-in r2 [:status :last-applied-rev]))))))
 
-(deftest item-01-014-check-mode-non-mutating-including-git-head-and-suspended
+(deftest ^{:items ["item-01-014"]} item-01-014-check-mode-non-mutating-including-git-head-and-suspended
   (with-env [env]
     (let [p-a  (shell/expand-path (:home env) "~/.config/aliases.sh")
           p-e  (shell/expand-path (:home env) "~/.config/editor.conf")
@@ -257,7 +257,7 @@
         (is (= rev1 (git! (:local env) "rev-parse" "--short" "HEAD")))
         (is (= rev1 (get-in (shell/status! (:opts env)) [:status :last-applied-rev])))))))
 
-(deftest item-01-015-status-summary-format
+(deftest ^{:items ["item-01-015"]} item-01-015-status-summary-format
   (let [[l1 l2] (str/split-lines
                   (core/format-status {:ready? false :suspended? false :last-applied-rev "rev-101"
                                        :inventory #{"/a" "/b"} :last-reconcile "2026-12-06T18:00:00Z"
@@ -267,7 +267,7 @@
     (is (str/includes? l1 "MANAGED FILES: 2"))
     (is (= "ERROR: target path not writable" l2))))
 
-(deftest item-01-016-single-flight-lock
+(deftest ^{:items ["item-01-016"]} item-01-016-single-flight-lock
   (with-env [env]
     (let [{:keys [lock-file]} (shell/resolve-opts (:opts env))]
       (fs/create-dirs (fs/parent lock-file))
@@ -279,7 +279,7 @@
           (is (= :skipped-locked (:outcome r)))
           (is (str/includes? (:output r) "LOCKED")))))))
 
-(deftest item-01-017-home-containment-refuses-traversal-and-external-paths
+(deftest ^{:items ["item-01-017"]} item-01-017-home-containment-refuses-traversal-and-external-paths
   (with-env [env]
     (let [rev1 (publish! env (catalog) "rev-101")
           _    (shell/reconcile! (:opts env))]
@@ -293,7 +293,7 @@
           (is (not (fs/exists? (shell/expand-path (:home env) "~/.config/ok.conf"))))
           (is (= rev1 (get-in r [:status :last-applied-rev]))))))))
 
-(deftest item-01-018-duplicate-paths-and-unsupported-kinds-refused
+(deftest ^{:items ["item-01-018"]} item-01-018-duplicate-paths-and-unsupported-kinds-refused
   (with-env [env]
     (let [rev1 (publish! env (catalog) "rev-101")
           _    (shell/reconcile! (:opts env))]
