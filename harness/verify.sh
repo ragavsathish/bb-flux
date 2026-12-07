@@ -30,3 +30,6 @@ fi
 echo ""
 echo ">>> [4/4] End-to-End Traceability & Verification Evidence Gate"
 python3 "$ROOT/harness/build-evidence.py"
+if [ -d "$ROOT/evidence/provenance-staging" ]; then
+  python3 "$ROOT/harness/attach-provenance.py" --staging-dir "$ROOT/evidence/provenance-staging"
+fi

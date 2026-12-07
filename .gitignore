@@ -3,6 +3,7 @@ evidence/allure-results/
 evidence/oci-layout/
 evidence/test-results.json
 evidence/allure-report/
+evidence/provenance-staging/
 
 # Local private overrides (never commit)
 vars.edn

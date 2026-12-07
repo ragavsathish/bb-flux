@@ -30,6 +30,7 @@
   {:type :package :pkg-kind :brew :name "docker"                  :profiles #{:workstation :compact}}
   {:type :package :pkg-kind :brew :name "docker-compose"          :profiles #{:workstation :compact}}
   {:type :package :pkg-kind :brew :name "lima"                    :profiles #{:workstation :compact}}
+  {:type :package :pkg-kind :brew :name "oras"                    :profiles #{:workstation :compact}}
 
   {:type :package :pkg-kind :cask :name "font-source-code-pro"    :profiles #{:workstation :compact}}
   {:type :package :pkg-kind :cask :name "iterm2"                  :profiles #{:workstation :compact}}

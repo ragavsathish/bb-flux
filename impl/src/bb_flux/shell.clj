@@ -187,15 +187,17 @@
 (defn push-step!
   "Explicit interactive human push for elevated manual steps (D3-6 / @item-03-010)."
   [{:keys [name host check apply]}]
-  (let [remote? (and host (not= (str host) "local") (not= (str host) ":local"))
-        chk-cmd (when check (if remote? ["ssh" (str host) check] ["sh" "-c" check]))
-        ap-cmd  (if remote? ["ssh" "-t" (str host) apply] ["sh" "-c" apply])]
-    (if (and chk-cmd (:ok? (sh-run nil chk-cmd)))
-      {:ok? true :applied? false}
-      (let [r @(proc/process ap-cmd {:inherit true})]
-        (if (zero? (:exit r))
-          {:ok? true :applied? true}
-          {:ok? false :error (str "push step '" name "' exited " (:exit r))})))))
+  (let [remote? (and host (not= (str host) "local") (not= (str host) ":local"))]
+    (if (and remote? (not (core/valid-host-name? (str host))))
+      {:ok? false :error (str "unsafe remote host refused: " (pr-str host))}
+      (let [chk-cmd (when check (if remote? ["ssh" "--" (str host) check] ["sh" "-c" check]))
+            ap-cmd  (if remote? ["ssh" "-t" "--" (str host) apply] ["sh" "-c" apply])]
+        (if (and chk-cmd (:ok? (sh-run nil chk-cmd)))
+          {:ok? true :applied? false}
+          (let [r @(proc/process ap-cmd {:inherit true})]
+            (if (zero? (:exit r))
+              {:ok? true :applied? true}
+              {:ok? false :error (str "push step '" name "' exited " (:exit r))})))))))
 
 (defn- parse-env-int [s]
   (when (and s (seq (str/trim s))) (Long/parseLong (str/trim s))))
@@ -473,8 +475,15 @@
                           (core/filter-profile all-man prof))
                 rendered (mapv #(core/render-manual-step % vars) sel)
                 missing  (vec (distinct (mapcat :missing rendered)))
-                steps    (mapv :step rendered)]
+                steps    (mapv :step rendered)
+                bad-hosts (filterv #(and % (not (#{"local" ":local"} (str %)))
+                                         (not (core/valid-host-name? (str %))))
+                                   (concat (when target-host [target-host]) (map :host steps)))]
             (cond
+              (seq bad-hosts)
+              {:exit 1 :outcome :refused-host :applied 0
+               :output (str "[ERROR    ] unsafe remote host refused: " (str/join ", " (map pr-str bad-hosts)))}
+
               (seq missing)
               {:exit 1 :outcome :refused-vars :applied 0
                :output (str "[ERROR    ] unresolved template variable(s) in manual push: "

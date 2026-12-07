@@ -438,3 +438,31 @@
             (is (= {:ok? true :installed? true} r3))
             (is (= 2 (count (str/split-lines (slurp log)))))))
         (finally (fs/delete-tree root))))))
+
+(deftest ^{:probe "PROBE-13" :probe-title "Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion"}
+  probe-13-ssh-option-injection-and-wrapper-evasion
+  (testing "PROBE-13: leading-dash SSH host option injection refused pre-flight and env/command/su -c wrappers blocked"
+    (let [root (str (fs/create-temp-dir {:prefix "bb-flux-ssh-"}))
+          home (str (fs/path root "home"))
+          repo (str (fs/path root "repo"))
+          cat  (core/catalog
+                 (core/manual
+                   {:type :cmd :host "-oProxyCommand=id" :profiles #{:compact}
+                    :name "Evil host" :check "false" :apply "sudo id" :sudo? true}))]
+      (fs/create-dirs home)
+      (fs/create-dirs repo)
+      (try
+        (doseq [bad-host ["-oProxyCommand=id" "-F/tmp/evil" "mini;id" "mini $(id)"]]
+          (let [r (shell/push! {:home-dir home :repo-dir repo :catalog cat :target-host bad-host :dry-run? true})]
+            (is (= 1 (:exit r)))
+            (is (= :refused-host (:outcome r)))))
+        ;; Also test direct push-step! safety and env/command/su -c elevation wrappers
+        (is (false? (:ok? (shell/push-step! {:name "x" :host "-oProxyCommand=id" :apply "id"}))))
+        (doseq [evade ["env sudo id" "command sudo id" "sh -c 'sudo id'" "su -c 'id'"]]
+          (let [r (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
+                                     :sync-fn (fn [_] {:ok? true :rev "r1"
+                                                       :catalog (core/catalog (core/profile :workstation
+                                                                                (core/cmd "evade" "false" evade)))})})]
+            (is (= 1 (:exit r)))
+            (is (= :refused-elevation (:outcome r)))))
+        (finally (fs/delete-tree root))))))

@@ -73,7 +73,7 @@
 
 (def default-fleet-name "bb-flux")
 (def supported-kinds #{:file :package :dir :line :bun-bundle :cmd})
-(def ^:private sudo-re #"(?i)(?:^|[^A-Za-z0-9_-])(?:sudo|doas|pkexec)(?:$|[^A-Za-z0-9_-])|with\s+administrator\s+privileges")
+(def ^:private sudo-re #"(?i)(?:^|[^A-Za-z0-9_-])(?:sudo|doas|pkexec|su\s+-c)(?:$|[^A-Za-z0-9_-])|with\s+administrator\s+privileges")
 (def ^:private template-re #"\{\{([A-Za-z0-9_.-]+)\}\}")
 
 (defn elevated? [r]
@@ -87,6 +87,11 @@
   "Strict safe fleet identifier (C2-3 / @item-02-011): rejects slashes, traversal, spaces."
   [s]
   (boolean (and (string? s) (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]*" s) (not (#{"." ".."} s)))))
+
+(defn valid-host-name?
+  "Strict safe remote SSH host target (Cycle 03 adv-09): rejects leading dashes (-oProxyCommand=...) and whitespace."
+  [s]
+  (boolean (and (string? s) (re-matches #"[A-Za-z0-9][A-Za-z0-9._@:-]*" s))))
 
 (defn valid-pkg-name?
   "Strict safe package identifier (C2-1 / @item-02-009): rejects quotes, newlines, whitespace, leading dashes."

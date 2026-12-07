@@ -81,6 +81,7 @@ PROBE_TECHNIQUES = {
     "PROBE-10": "configuration",
     "PROBE-11": "recovery-verification",
     "PROBE-12": "integration",
+    "PROBE-13": "penetration-test",
 }
 
 OCI_EMPTY_MEDIA_TYPE = "application/vnd.oci.empty.v1+json"
@@ -324,113 +325,93 @@ def make_deterministic_tar_gz(src_dir: Path, arc_prefix: str) -> bytes:
     return buf.getvalue()
 
 
+def find_oras() -> str:
+    for cand in (shutil.which("oras"), str(Path.home() / ".local" / "bin" / "oras")):
+        if cand and Path(cand).is_file():
+            return cand
+    raise FileNotFoundError("oras binary not found on PATH or ~/.local/bin/oras")
+
+
 def seal_and_verify_oci_layout(tr: dict, outcome_ok: bool, errors: list[str]) -> dict:
-    """Seal raw Allure results + traceability + report + OTS register into OCI 1.1 Image Layout and verify offline."""
+    """Seal raw Allure results + traceability + report + OTS register into OCI 1.1 layout via `oras`."""
+    import subprocess
+    import tempfile
+
     if OCI_DIR.exists():
         shutil.rmtree(OCI_DIR)
-    blobs_dir = OCI_DIR / "blobs" / "sha256"
-    blobs_dir.mkdir(parents=True, exist_ok=True)
 
-    def put_blob(data: bytes, media_type: str, title: str | None = None) -> dict:
-        digest = sha256_bytes(data)
-        (blobs_dir / digest).write_bytes(data)
-        desc = {"mediaType": media_type, "digest": f"sha256:{digest}", "size": len(data)}
-        if title:
-            desc["annotations"] = {"org.opencontainers.image.title": title}
-        return desc
+    oras_bin = find_oras()
+    git = tr["git"]
+    short_sha = git.get("short-sha", "unknown")
+    full_sha = git.get("sha", "unknown")
+    ref = f"{OCI_DIR}:sha-{short_sha}"
 
-    # 1. OCI 1.1 empty config descriptor
-    empty_cfg_desc = put_blob(b"{}", OCI_EMPTY_MEDIA_TYPE)
-
-    # 2. Layers (raw allure-results tarball + machine/human evidence artifacts)
     allure_tar = make_deterministic_tar_gz(ALLURE_DIR, "allure-results")
     trace_bytes = (EV_DIR / "traceability.json").read_bytes()
     report_bytes = (EV_DIR / "evidence-report.md").read_bytes()
     ots_bytes = OTS_REG.read_bytes()
 
-    layers = [
-        put_blob(allure_tar, ALLURE_TAR_MEDIA_TYPE, "allure-results.tar.gz"),
-        put_blob(trace_bytes, "application/json", "traceability.json"),
-        put_blob(report_bytes, "text/markdown", "evidence-report.md"),
-        put_blob(ots_bytes, "application/json", "ots-risk-register.json"),
-    ]
+    with tempfile.TemporaryDirectory(prefix="bb-flux-oras-") as tmp:
+        td = Path(tmp)
+        (td / "allure-results.tar.gz").write_bytes(allure_tar)
+        (td / "traceability.json").write_bytes(trace_bytes)
+        (td / "evidence-report.md").write_bytes(report_bytes)
+        (td / "ots-risk-register.json").write_bytes(ots_bytes)
 
-    # 3. OCI 1.1 Image Manifest
-    git = tr["git"]
-    manifest = {
-        "schemaVersion": 2,
-        "mediaType": OCI_MANIFEST_MEDIA_TYPE,
-        "artifactType": OCI_ARTIFACT_TYPE,
-        "config": empty_cfg_desc,
-        "layers": layers,
-        "annotations": {
-            "org.opencontainers.image.source": "https://github.com/ragavsathish/bb-flux",
-            "org.opencontainers.image.revision": git.get("sha", "unknown"),
-            "org.opencontainers.image.created": tr["generated-at"],
-            "fi.scopeimpact.test.outcome": "success" if outcome_ok else "failure",
-        },
-    }
-    manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    manifest_desc = put_blob(manifest_bytes, OCI_MANIFEST_MEDIA_TYPE)
-    manifest_desc["artifactType"] = OCI_ARTIFACT_TYPE
-    manifest_desc["annotations"] = {"org.opencontainers.image.ref.name": f"sha-{git.get('short-sha', 'unknown')}"}
+        cmd = [
+            oras_bin, "push", "--oci-layout", "--image-spec", "v1.1",
+            "--artifact-type", OCI_ARTIFACT_TYPE,
+            "--annotation", "org.opencontainers.image.source=https://github.com/ragavsathish/bb-flux",
+            "--annotation", f"org.opencontainers.image.revision={full_sha}",
+            "--annotation", f"org.opencontainers.image.created={tr['generated-at']}",
+            "--annotation", f"fi.scopeimpact.test.outcome={'success' if outcome_ok else 'failure'}",
+            "--format", "json",
+            ref,
+            f"allure-results.tar.gz:{ALLURE_TAR_MEDIA_TYPE}",
+            "traceability.json:application/json",
+            "evidence-report.md:text/markdown",
+            "ots-risk-register.json:application/json",
+        ]
+        r = subprocess.run(cmd, cwd=td, capture_output=True, text=True)
+        if r.returncode != 0:
+            errors.append(f"oras push --oci-layout failed: {r.stderr.strip() or r.stdout.strip()}")
+            return {"manifest_digest": "sha256:error", "pushed": False}
+        push_out = json.loads(r.stdout)
 
-    # 4. OCI Layout marker + index.json
-    (OCI_DIR / "oci-layout").write_text(json.dumps({"imageLayoutVersion": "1.0.0"}, indent=2) + "\n", encoding="utf-8")
-    index = {
-        "schemaVersion": 2,
-        "mediaType": OCI_INDEX_MEDIA_TYPE,
-        "manifests": [manifest_desc],
-    }
-    (OCI_DIR / "index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    manifest_digest = push_out.get("digest", "")
+    if not DIGEST_RE.match(manifest_digest):
+        errors.append(f"oras returned invalid manifest digest: {manifest_digest}")
 
-    # 5. Honest receipt (evidence/oci.json) — pushed MUST stay false unless a registry digest was returned
+    # Offline verification via `oras manifest fetch --oci-layout`
+    vf = subprocess.run(
+        [oras_bin, "manifest", "fetch", "--oci-layout", f"{OCI_DIR}@{manifest_digest}"],
+        capture_output=True, text=True,
+    )
+    if vf.returncode != 0:
+        errors.append(f"oras manifest fetch verification failed: {vf.stderr.strip()}")
+    else:
+        m_obj = json.loads(vf.stdout)
+        if m_obj.get("artifactType") != OCI_ARTIFACT_TYPE:
+            errors.append(f"OCI manifest artifactType mismatch: {m_obj.get('artifactType')}")
+        if len(m_obj.get("layers", [])) != 4:
+            errors.append(f"OCI manifest expected 4 layers, found {len(m_obj.get('layers', []))}")
+
     receipt = {
         "schema": "bb-flux.evidence-oci.v1",
+        "packager": "oras",
         "artifact_type": OCI_ARTIFACT_TYPE,
-        "source_commit": git.get("sha", "unknown"),
+        "source_commit": full_sha,
         "worktree_dirty": bool(git.get("dirty?")),
-        "manifest_digest": manifest_desc["digest"],
-        "config_digest": empty_cfg_desc["digest"],
+        "ref": f"sha-{short_sha}",
+        "manifest_digest": manifest_digest,
         "allure_results_tar_sha256": sha256_bytes(allure_tar),
         "traceability_sha256": sha256_bytes(trace_bytes),
         "report_sha256": sha256_bytes(report_bytes),
         "ots_register_sha256": sha256_bytes(ots_bytes),
-        "layer_count": len(layers),
+        "layer_count": 4,
         "pushed": False,
     }
     OCI_RECEIPT.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-
-    # 6. Offline Cryptographic Verification of the OCI 1.1 Layout
-    layout_meta = json.loads((OCI_DIR / "oci-layout").read_text(encoding="utf-8"))
-    if layout_meta.get("imageLayoutVersion") != "1.0.0":
-        errors.append("OCI layout invalid imageLayoutVersion")
-    idx_loaded = json.loads((OCI_DIR / "index.json").read_text(encoding="utf-8"))
-    if idx_loaded.get("schemaVersion") != 2 or not idx_loaded.get("manifests"):
-        errors.append("OCI index.json invalid schemaVersion or empty manifests")
-    else:
-        m_ref = idx_loaded["manifests"][0]
-        if not DIGEST_RE.match(m_ref.get("digest", "")):
-            errors.append(f"OCI invalid manifest digest: {m_ref.get('digest')}")
-        else:
-            m_hex = m_ref["digest"].split(":", 1)[1]
-            m_blob = blobs_dir / m_hex
-            if not m_blob.is_file() or sha256_bytes(m_blob.read_bytes()) != m_hex or m_blob.stat().st_size != m_ref["size"]:
-                errors.append("OCI manifest blob digest or size mismatch")
-            else:
-                m_obj = json.loads(m_blob.read_text(encoding="utf-8"))
-                if m_obj.get("artifactType") != OCI_ARTIFACT_TYPE:
-                    errors.append("OCI manifest artifactType mismatch")
-                if m_obj["config"]["digest"] != "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a":
-                    errors.append("OCI manifest empty config digest mismatch")
-                for desc in [m_obj["config"], *m_obj["layers"]]:
-                    d_hex = desc["digest"].split(":", 1)[1]
-                    bp = blobs_dir / d_hex
-                    if not bp.is_file() or sha256_bytes(bp.read_bytes()) != d_hex or bp.stat().st_size != desc["size"]:
-                        errors.append(f"OCI blob verification failed for {desc['digest']}")
-    if receipt["pushed"] and not DIGEST_RE.match(receipt.get("image_digest", "")):
-        errors.append("Löyly invariant #4 violated: pushed=true without valid registry digest")
-
     return receipt
 
 
