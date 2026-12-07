@@ -7,11 +7,11 @@
 
 | Dimension | Measured Evidence |
 |---|---|
-| **Generated At (UTC)** | `2026-12-07T21:07:41.318574875Z` |
-| **Git Commit** | `d031437` (`d03143704635f49eeee7d1e48e25bc8e9bba4b75`) (dirty working tree) |
+| **Generated At (UTC)** | `2026-12-07T22:16:57.324529247Z` |
+| **Git Commit** | `5532098` (`55320986e8fcc98aeeb203017dcf5c484c03048e`) (clean) |
 | **Runtime** | `babashka v1.13.230` |
 | **Raw Evidence Grounded** | **7 / 7** SHA-256 verified & cited |
-| **Spec Scenarios Verified** | **42 / 42** (`100%` stamped `@item-NN-NNN` -> passing test) |
+| **Spec Scenarios Verified** | **44 / 44** (`100%` stamped `@item-NN-NNN` -> passing test) |
 | **OTS Risk Controls Verified** | **11 / 11** risks across `9` OTS items |
 | **Adversarial & CLI Probes** | **18 / 18** passing (`PROBE-01`..`PROBE-18`) |
 | **Allure Results Validated** | **59** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
@@ -62,7 +62,7 @@
 | `@item-02-008` | `02-bootstrap-enrollment-and-fleet` | Check mode previews planned package manifest changes without running the package manager or mutating disk | `item-02-008-check-mode-previews-packages-without-invoking-pkg-manager` | 6 | **PASS** |
 | `@item-02-009` | `02-bootstrap-enrollment-and-fleet` | Unsafe package identifiers containing quotes, newlines, or whitespace are refused pre-flight | `item-02-009-unsafe-package-name-injection-refused` | 4 | **PASS** |
 | `@item-02-010` | `02-bootstrap-enrollment-and-fleet` | Switching active profile at the same revision converges the new profile and prunes old profile files | `item-02-010-profile-switch-at-same-revision-converges-and-prunes` | 8 | **PASS** |
-| `@item-02-011` | `02-bootstrap-enrollment-and-fleet` | Invalid fleet identifiers and symlinked parent directories escaping user home are refused pre-flight | `item-02-011-invalid-fleet-id-and-symlink-parent-escape-refused` | 13 | **PASS** |
+| `@item-02-011` | `02-bootstrap-enrollment-and-fleet` | Invalid fleet identifiers and symlinks (parent or leaf, existing or dangling) escaping user home are refused pre-flight | `item-02-011-invalid-fleet-id-and-symlink-parent-escape-refused` | 13 | **PASS** |
 | `@item-03-001` | `03-convergers-vars-and-manual-push` | Local variables override catalog defaults and expand templates cleanly | `item-03-001-local-vars-override-and-expand` | 6 | **PASS** |
 | `@item-03-002` | `03-convergers-vars-and-manual-push` | Missing or unreplaced placeholder variable fails pre-flight before any write | `item-03-002-unresolved-or-placeholder-vars-refused-preflight` | 4 | **PASS** |
 | `@item-03-003` | `03-convergers-vars-and-manual-push` | Managed directories and files converge explicit POSIX permissions inside user home | `item-03-003-dirs-and-files-converge-posix-modes-idempotently` | 10 | **PASS** |
@@ -74,8 +74,10 @@
 | `@item-03-009` | `03-convergers-vars-and-manual-push` | Dedicated manual-push catalog does not block automated pull and surfaces in manual checklist | `item-03-009-manual-section-non-blocking-for-pull` | 6 | **PASS** |
 | `@item-03-010` | `03-convergers-vars-and-manual-push` | Explicit interactive push command previews in dry-run and executes idempotently when invoked | `item-03-010-explicit-manual-push-dry-run-and-idempotent-apply` | 8 | **PASS** |
 | `@item-03-011` | `03-convergers-vars-and-manual-push` | Unsafe remote host identifiers and wrapped elevation commands are refused pre-flight | `probe-13-ssh-option-injection-and-wrapper-evasion` | 17 | **PASS** |
-| `@item-03-012` | `03-convergers-vars-and-manual-push` | Manual push batches all pending elevated steps for one host into a single interactive session | `probe-14-single-session-batched-sudo-push` | 11 | **PASS** |
+| `@item-03-012` | `03-convergers-vars-and-manual-push` | Manual push batches all pending elevated steps for an explicit target host across profiles into one session | `probe-14-single-session-batched-sudo-push` | 11 | **PASS** |
 | `@item-03-013` | `03-convergers-vars-and-manual-push` | Local variable synchronization copies untracked overrides idempotently with private permissions | `probe-15-sync-vars-secure-copy-and-host-safety` | 11 | **PASS** |
+| `@item-03-014` | `03-convergers-vars-and-manual-push` | External secret-store references in local variables resolve in memory while pull ignores elevation secret keys | `probe-16-onepassword-op-vars-harness` | 9 | **PASS** |
+| `@item-03-015` | `03-convergers-vars-and-manual-push` | Manual push fetches an elevation secret once and pipes it strictly via standard input without leaking | `probe-17-onepassword-sudo-stdin-push-harness` | 9 | **PASS** |
 
 ## 3. OTS Risk -> Controlling Spec -> Live Test Evidence
 
@@ -97,21 +99,21 @@
 
 | Probe | Scope | Assertions | Duration (ms) | Verdict |
 |---|---|---:|---:|---|
-| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 18 | 1379.4 | **PASS** |
-| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 1341.2 | **PASS** |
-| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 16 | 8.4 | **PASS** |
-| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 20 | 10.6 | **PASS** |
+| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 18 | 1433.7 | **PASS** |
+| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 872.8 | **PASS** |
+| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 16 | 8.7 | **PASS** |
+| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 20 | 12.3 | **PASS** |
 | `PROBE-05` | Brewfile Ruby DSL & option-injection package name probes | 14 | 0.2 | **PASS** |
-| `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 5.2 | **PASS** |
-| `PROBE-07` | Real state.edn full convergence, double-apply idempotency & 3-way drift repair | 19 | 18.9 | **PASS** |
-| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, collision, multi-line injection) | 4 | 5.9 | **PASS** |
-| `PROBE-09` | Mid-apply package/cmd failure journaling & clean retry recovery | 7 | 5.0 | **PASS** |
-| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 557.9 | **PASS** |
-| `PROBE-11` | Read-only 0444 managed file update & directory-at-line-target resilience | 4 | 7.3 | **PASS** |
-| `PROBE-12` | Real bun-converge! SHA-256 stamp idempotency & manifest invalidation probe | 7 | 324.2 | **PASS** |
-| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 5.3 | **PASS** |
-| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending installs, 0 when converged) | 11 | 0.9 | **PASS** |
+| `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 5.3 | **PASS** |
+| `PROBE-07` | Real state.edn full convergence, double-apply idempotency & 3-way drift repair | 19 | 20.8 | **PASS** |
+| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, collision, multi-line injection) | 4 | 6.1 | **PASS** |
+| `PROBE-09` | Mid-apply package/cmd failure journaling & clean retry recovery | 7 | 5.4 | **PASS** |
+| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 585.9 | **PASS** |
+| `PROBE-11` | Read-only 0444 managed file update & directory-at-line-target resilience | 4 | 8.3 | **PASS** |
+| `PROBE-12` | Real bun-converge! SHA-256 stamp idempotency & manifest invalidation probe | 7 | 296.1 | **PASS** |
+| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 6.0 | **PASS** |
+| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending installs, 0 when converged) | 11 | 1.1 | **PASS** |
 | `PROBE-15` | Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard | 11 | 2.6 | **PASS** |
-| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 452.0 | **PASS** |
-| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 231.5 | **PASS** |
-| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 31459.9 | **PASS** |
+| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 500.6 | **PASS** |
+| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 252.4 | **PASS** |
+| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 33439.5 | **PASS** |
