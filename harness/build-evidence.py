@@ -82,6 +82,8 @@ PROBE_TECHNIQUES = {
     "PROBE-11": "recovery-verification",
     "PROBE-12": "integration",
     "PROBE-13": "penetration-test",
+    "PROBE-14": "authorization",
+    "PROBE-15": "authorization",
 }
 
 OCI_EMPTY_MEDIA_TYPE = "application/vnd.oci.empty.v1+json"

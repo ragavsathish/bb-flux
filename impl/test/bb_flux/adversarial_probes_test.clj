@@ -439,7 +439,7 @@
             (is (= 2 (count (str/split-lines (slurp log)))))))
         (finally (fs/delete-tree root))))))
 
-(deftest ^{:probe "PROBE-13" :probe-title "Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion"}
+(deftest ^{:items ["item-03-011"] :probe "PROBE-13" :probe-title "Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion"}
   probe-13-ssh-option-injection-and-wrapper-evasion
   (testing "PROBE-13: leading-dash SSH host option injection refused pre-flight and env/command/su -c wrappers blocked"
     (let [root (str (fs/create-temp-dir {:prefix "bb-flux-ssh-"}))
@@ -465,4 +465,89 @@
                                                                                 (core/cmd "evade" "false" evade)))})})]
             (is (= 1 (:exit r)))
             (is (= :refused-elevation (:outcome r)))))
+        (finally (fs/delete-tree root))))))
+
+(deftest ^{:items ["item-03-012"] :probe "PROBE-14" :probe-title "Single-session batched sudo push (1 sudo -v prompt for N pending installs, 0 when converged)"}
+  probe-14-single-session-batched-sudo-push
+  (testing "PROBE-14: multiple pending sudo steps execute in 1 batched sudo -v session, and 0 sessions when already converged"
+    (let [root     (str (fs/create-temp-dir {:prefix "bb-flux-batch-"}))
+          home     (str (fs/path root "home"))
+          repo     (str (fs/path root "repo"))
+          cat      (core/catalog
+                     (core/manual
+                       {:type :brew-service :host "mini" :profiles #{:compact} :service "tailscale" :sudo? true}
+                       {:type :cmd :host "mini" :profiles #{:compact}
+                        :name "Keep Mac mini awake"
+                        :check "pmset -g custom | grep -q 'sleep[[:space:]]*0'"
+                        :apply "sudo pmset -a sleep 0 disksleep 0 autorestart 1 womp 1"
+                        :sudo? true}))
+          done     (atom #{})
+          scripts  (atom [])
+          chk-fn   (fn [st] (contains? @done (:name st)))
+          batch-fn (fn [host script]
+                     (swap! scripts conj {:host host :script script})
+                     (swap! done into ["Start service tailscale" "Keep Mac mini awake"])
+                     {:ok? true})]
+      (fs/create-dirs home)
+      (fs/create-dirs repo)
+      (try
+        ;; Pass 1: both pending -> MUST execute in ONE single session starting with set -e + sudo -v
+        (let [r1 (shell/push! {:home-dir home :repo-dir repo :catalog cat :target-host "mini"
+                               :check-fn chk-fn :batch-push-fn batch-fn})]
+          (is (= 0 (:exit r1)))
+          (is (= 2 (:applied r1)))
+          (is (= 1 (:sessions r1)))
+          (is (= 1 (count @scripts)))
+          (is (str/starts-with? (:script (first @scripts)) "set -e\nsudo -v\n"))
+          (is (str/includes? (:script (first @scripts)) "sudo brew services start tailscale"))
+          (is (str/includes? (:script (first @scripts)) "sudo pmset -a sleep 0")))
+        ;; Pass 2: all checks pass -> 0 sessions opened (no sudo prompt!)
+        (let [r2 (shell/push! {:home-dir home :repo-dir repo :catalog cat :target-host "mini"
+                               :check-fn chk-fn :batch-push-fn batch-fn})]
+          (is (= 0 (:exit r2)))
+          (is (= 0 (:applied r2)))
+          (is (= 0 (:sessions r2)))
+          (is (= 1 (count @scripts))))
+        (finally (fs/delete-tree root))))))
+
+(deftest ^{:items ["item-03-013"] :probe "PROBE-15" :probe-title "Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard"}
+  probe-15-sync-vars-secure-copy-and-host-safety
+  (testing "PROBE-15: sync-vars previews 0700/0600 copy, refuses missing vars.edn & unsafe hosts, and copies cleanly"
+    (let [root  (str (fs/create-temp-dir {:prefix "bb-flux-syncv-"}))
+          home  (str (fs/path root "home"))
+          repo  (str (fs/path root "repo"))
+          paths (core/canonical-paths "bb-flux" home)
+          calls (atom [])]
+      (fs/create-dirs home)
+      (fs/create-dirs repo)
+      (try
+        ;; Missing local vars.edn -> refused cleanly
+        (let [r0 (shell/sync-vars! {:home-dir home :repo-dir repo :target-host "mini" :dry-run? true})]
+          (is (= 1 (:exit r0)))
+          (is (= :missing-vars (:outcome r0))))
+        ;; Write local vars.edn
+        (shell/atomic-spit! (:vars-file paths) (pr-str {:mini-host "mini.ts.net" :mini-user "alice"}))
+        ;; Unsafe host option injection -> refused
+        (let [r-bad (shell/sync-vars! {:home-dir home :repo-dir repo :target-host "-oProxyCommand=id" :dry-run? true})]
+          (is (= 1 (:exit r-bad)))
+          (is (= :refused-host (:outcome r-bad))))
+        ;; Dry-run preview
+        (let [r-dry (shell/sync-vars! {:home-dir home :repo-dir repo :target-host "mini" :dry-run? true})]
+          (is (= 0 (:exit r-dry)))
+          (is (= :preview (:outcome r-dry)))
+          (is (str/includes? (:output r-dry) "0600")))
+        ;; Actual sync via injectable runner: Pass 1 copies, Pass 2 matches SHA-256 -> :no-op
+        (let [remote-sha (atom nil)
+              runner     (fn [src host rdir rfile want-sha]
+                           (if (= @remote-sha want-sha)
+                             {:ok? true :changed? false}
+                             (do (reset! remote-sha want-sha)
+                                 (swap! calls conj [src host rdir rfile want-sha])
+                                 {:ok? true :changed? true})))
+              r-ok1      (shell/sync-vars! {:home-dir home :repo-dir repo :target-host "mini" :scp-fn runner})
+              r-ok2      (shell/sync-vars! {:home-dir home :repo-dir repo :target-host "mini" :scp-fn runner})]
+          (is (= 0 (:exit r-ok1) (:exit r-ok2)))
+          (is (= :synced (:outcome r-ok1)))
+          (is (= :no-op (:outcome r-ok2)))
+          (is (= 1 (count @calls))))
         (finally (fs/delete-tree root))))))

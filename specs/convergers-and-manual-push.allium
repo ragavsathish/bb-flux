@@ -55,3 +55,8 @@ entity ManualPushStep {
 --    invoking an elevation wrapper, and never executes entries from `manual`.
 -- 6. Elevated steps in `manual` run only through the explicit interactive operator push
 --    command, honoring read-only preview mode and check-before-apply idempotency.
+-- 7. Remote push and variable-sync host identifiers must pass strict safe-name validation
+--    (no leading dash, whitespace, or metacharacters), and pending manual steps for one
+--    host batch into a single interactive elevation session (zero sessions when converged).
+-- 8. Local variable synchronization enforces private permissions, supports read-only preview,
+--    and skips transfer when the remote content digest already matches the local file.

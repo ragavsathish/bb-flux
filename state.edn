@@ -50,7 +50,7 @@
    :path "~/.ssh/config.d/keeper-mini"
    :mode "rw-------"
    :profiles #{:workstation}
-   :content "Host *\n    IdentityAgent \"{{keeper-sock}}\"\n\nHost mini\n    HostName {{mini-host}}\n    User {{mini-user}}\n    ForwardAgent yes\n    ServerAliveInterval 30\n    ServerAliveCountMax 3\n"}
+   :content "Host *\n    IdentityAgent \"{{keeper-sock}}\"\n\nHost mini\n    HostName {{mini-host}}\n    User {{mini-user}}\n    ForwardAgent yes\n    ControlMaster auto\n    ControlPath ~/.ssh/cm-%r@%h:%p\n    ControlPersist 60s\n    ServerAliveInterval 30\n    ServerAliveCountMax 3\n"}
 
   {:type :line
    :id :ssh-include-config-d
@@ -117,9 +117,17 @@
    :apply "docker context create lima-docker --docker \"host=unix://$HOME/.lima/docker/sock/docker.sock\" && docker context use lima-docker"
    :profiles #{:workstation}}]
 
- ;; --- Privileged / sudo steps: NEVER run on pull; execute explicitly via `bb push --host mini` ---
+ ;; --- Privileged / sudo steps: NEVER run on pull; execute explicitly via `bb push` (1 sudo -v / Touch ID session per host) ---
  :manual
- [{:type :brew-service
+ [{:type :cmd
+   :host "local"
+   :name "Enable Touch ID for local sudo"
+   :check "grep -q 'pam_tid.so' /etc/pam.d/sudo_local 2>/dev/null"
+   :apply "printf 'auth       sufficient     pam_tid.so\\n' | sudo tee -a /etc/pam.d/sudo_local >/dev/null"
+   :sudo? true
+   :profiles #{:workstation}}
+
+  {:type :brew-service
    :host "mini"
    :service "tailscale"
    :sudo? true
@@ -128,7 +136,7 @@
   {:type :cmd
    :host "mini"
    :name "Keep Mac mini awake"
-   :check "pmset -g custom | grep -q 'sleep[[:space:]]*0'"
+   :check "pmset -g custom | grep -Eq '^[[:space:]]+sleep[[:space:]]+0$' && pmset -g custom | grep -Eq '^[[:space:]]+disksleep[[:space:]]+0$'"
    :apply "sudo pmset -a sleep 0 disksleep 0 autorestart 1 womp 1"
    :sudo? true
    :profiles #{:compact}}]}

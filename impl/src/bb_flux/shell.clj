@@ -455,24 +455,50 @@
                    (str/join "\n" (map format-manual-item items))
                    "[MANUAL   ] No elevated manual items declared for profile.")}))))
 
+(defn- remote-host? [host]
+  (boolean (and host (not= (str host) "local") (not= (str host) ":local"))))
+
+(defn check-push-step!
+  "Read-only pre-check for a manual push step (runs without sudo; returns true iff already converged)."
+  [{:keys [host check]}]
+  (if-not check
+    false
+    (let [remote? (remote-host? host)]
+      (if (and remote? (not (core/valid-host-name? (str host))))
+        false
+        (:ok? (sh-run nil (if remote? ["ssh" "--" (str host) check] ["sh" "-c" check])))))))
+
+(defn run-batch-push!
+  "Execute all pending steps for one host inside a single interactive TTY session (1 sudo -v / Touch ID prompt)."
+  [host script]
+  (let [remote? (remote-host? host)]
+    (if (and remote? (not (core/valid-host-name? (str host))))
+      {:ok? false :error (str "unsafe remote host refused: " (pr-str host))}
+      (let [cmd (if remote? ["ssh" "-t" "--" (str host) script] ["sh" "-c" script])
+            r   @(proc/process cmd {:inherit true})]
+        (if (zero? (:exit r))
+          {:ok? true}
+          {:ok? false :error (str "batched push on '" (or host "local") "' exited " (:exit r))})))))
+
 (defn push!
   "Explicit interactive human push for elevated :manual steps (D3-6 / @item-03-010).
+   Batches all pending steps per host into one `sudo -v` TTY session (1 password/Touch ID prompt total).
    Never invoked by reconcile! or LaunchAgent."
   [opts]
   (safe-resolve opts
-    (fn [{:keys [repo-dir state-rel vars-file target-host dry-run? push-fn] :as cfg}]
+    (fn [{:keys [repo-dir state-rel vars-file target-host dry-run? push-fn check-fn batch-push-fn] :as cfg}]
       (let [lv (read-local-vars vars-file)]
         (if-not (:ok? lv)
           {:exit 1 :outcome :corrupt-vars :applied 0 :output (str "[ERROR    ] " (:error lv))}
-          (let [cat     (or (:catalog opts) (edn/read-string (slurp (str (fs/path repo-dir state-rel)))))
-                vars    (core/merge-vars (:vars cat) (:vars lv))
-                prof    (active-profile cfg cat)
-                all-man (mapv core/normalize-manual-step (or (:manual cat) []))
-                sel     (if target-host
-                          (filterv #(or (= (str (:host %)) (str target-host))
-                                        (= (str (:text (core/render-template (str (:host %)) vars))) (str target-host)))
-                                   all-man)
-                          (core/filter-profile all-man prof))
+          (let [cat      (or (:catalog opts) (edn/read-string (slurp (str (fs/path repo-dir state-rel)))))
+                vars     (core/merge-vars (:vars cat) (:vars lv))
+                prof     (active-profile cfg cat)
+                all-man  (mapv core/normalize-manual-step (or (:manual cat) []))
+                sel      (if target-host
+                           (filterv #(or (= (str (:host %)) (str target-host))
+                                         (= (str (:text (core/render-template (str (:host %)) vars))) (str target-host)))
+                                    all-man)
+                           (core/filter-profile all-man prof))
                 rendered (mapv #(core/render-manual-step % vars) sel)
                 missing  (vec (distinct (mapcat :missing rendered)))
                 steps    (mapv :step rendered)
@@ -500,7 +526,8 @@
                                                (or (:host %) "local") (or (:name %) (:service %)) (:apply %))
                                       steps))}
 
-              :else
+              ;; Per-step custom hook (used by unit tests injecting :push-fn directly)
+              (:push-fn opts)
               (let [applied (atom 0) logs (atom []) err (atom nil)]
                 (doseq [st steps :while (nil? @err)]
                   (let [r (push-fn st)]
@@ -512,7 +539,84 @@
                       (reset! err (:error r)))))
                 (if @err
                   {:exit 1 :outcome :failed :applied @applied :steps steps :output (str "[ERROR    ] " @err)}
-                  {:exit 0 :outcome :pushed :applied @applied :steps steps :output (str/join "\n" @logs)})))))))))
+                  {:exit 0 :outcome :pushed :applied @applied :steps steps :output (str/join "\n" @logs)}))
+
+              ;; Default single-session batched push: check all first, then 1 `sudo -v` session per host
+              :else
+              (let [chk-fn   (or check-fn check-push-step!)
+                    b-fn     (or batch-push-fn run-batch-push!)
+                    grouped  (group-by #(or (:host %) "local") steps)
+                    applied  (atom 0)
+                    sessions (atom 0)
+                    logs     (atom [])
+                    err      (atom nil)]
+                (doseq [[h h-steps] grouped :while (nil? @err)]
+                  (let [pending (atom [])]
+                    (doseq [st h-steps]
+                      (if (chk-fn st)
+                        (swap! logs conj (format "[OK       ] %-10s %s (already converged)" h (:name st)))
+                        (swap! pending conj st)))
+                    (when (seq @pending)
+                      (let [script (core/build-batch-push-script @pending)
+                            r      (do (swap! sessions inc) (b-fn h script))]
+                        (if (:ok? r)
+                          (doseq [st @pending]
+                            (swap! applied inc)
+                            (swap! logs conj (format "[PUSHED   ] %-10s %s" h (:name st))))
+                          (reset! err (:error r)))))))
+                (if @err
+                  {:exit 1 :outcome :failed :applied @applied :sessions @sessions :steps steps
+                   :output (str "[ERROR    ] " @err)}
+                  {:exit 0 :outcome :pushed :applied @applied :sessions @sessions :steps steps
+                   :output (str/join "\n" @logs)})))))))))
+
+(defn sync-vars!
+  "Securely copy untracked local vars.edn to a remote fleet host over fingerprint/agent-authenticated SSH/SCP
+   with 0700 state dir and 0600 file permissions (never puts vars.edn in git)."
+  [opts]
+  (safe-resolve opts
+    (fn [{:keys [fleet-name vars-file target-host dry-run? scp-fn]}]
+      (let [remote-dir  (str "~/.local/state/" fleet-name)
+            remote-file (str remote-dir "/vars.edn")]
+        (cond
+          (str/blank? (str target-host))
+          {:exit 1 :outcome :invalid-config :output "[ERROR    ] sync-vars requires --host <name>"}
+
+          (not (core/valid-host-name? (str target-host)))
+          {:exit 1 :outcome :refused-host :output (str "[ERROR    ] unsafe remote host refused: " (pr-str target-host))}
+
+          (not (fs/exists? vars-file))
+          {:exit 1 :outcome :missing-vars :output (str "[ERROR    ] local vars.edn not found: " vars-file)}
+
+          dry-run?
+          {:exit 0 :outcome :preview :host target-host :source vars-file :dest (str target-host ":" remote-file)
+           :output (format "[SYNC-DRY ] %s -> %s:%s (dir 0700, file 0600)" vars-file target-host remote-file)}
+
+          :else
+          (let [local-sha (sha256-str (slurp vars-file))
+                runner    (or scp-fn
+                              (fn [src host rdir rfile want-sha]
+                                (let [chk (sh-run nil ["ssh" "--" host
+                                                       (str "test -f " rfile " && (shasum -a 256 " rfile
+                                                            " 2>/dev/null || sha256sum " rfile ") | awk '{print $1}'")])]
+                                  (if (and (:ok? chk) (= want-sha (:out chk)))
+                                    {:ok? true :changed? false}
+                                    (let [mk (sh-run nil ["ssh" "--" host (str "mkdir -p " rdir " && chmod 700 " rdir)])]
+                                      (if-not (:ok? mk)
+                                        mk
+                                        (let [cp (sh-run nil ["scp" "-p" "--" src (str host ":" rfile)])]
+                                          (if-not (:ok? cp)
+                                            cp
+                                            (let [cm (sh-run nil ["ssh" "--" host (str "chmod 600 " rfile)])]
+                                              (if (:ok? cm) {:ok? true :changed? true} cm))))))))))
+                r         (runner vars-file (str target-host) remote-dir remote-file local-sha)]
+            (if (:ok? r)
+              (if (false? (:changed? r))
+                {:exit 0 :outcome :no-op :changed? false :host target-host :source vars-file :dest (str target-host ":" remote-file)
+                 :output (format "[OK       ] %s:%s already in sync (sha256 match)" target-host remote-file)}
+                {:exit 0 :outcome :synced :changed? true :host target-host :source vars-file :dest (str target-host ":" remote-file)
+                 :output (format "[SYNCED   ] %s -> %s:%s (0600)" vars-file target-host remote-file)})
+              {:exit 1 :outcome :failed :output (str "[ERROR    ] sync-vars failed: " (:err r))})))))))
 
 (defn status! [opts]
   (safe-resolve opts
@@ -562,6 +666,7 @@
                 "enroll"    (enroll! {})
                 "manual"    (manual! {})
                 "push"      (push! (parse-push-args rest-args))
-                {:exit 1 :output "Usage: bb [reconcile [--force] [--check] | check | status | suspend | resume | enroll | manual | push [--host <name>] [--dry-run]]"})]
+                "sync-vars" (sync-vars! (parse-push-args rest-args))
+                {:exit 1 :output "Usage: bb [reconcile [--force] [--check] | check | status | suspend | resume | enroll | manual | push [--host <name>] [--dry-run] | sync-vars --host <name> [--dry-run]]"})]
     (println (:output res))
     (when-not (zero? (:exit res)) (System/exit (:exit res)))))

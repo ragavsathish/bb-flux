@@ -28,9 +28,13 @@
              :requires ([bb-flux.shell :as shell])
              :task     (shell/-main "manual")}
 
-  push      {:doc      "Explicit interactive operator push for elevated :manual steps (--host <name>, --dry-run)"
+  push      {:doc      "Explicit interactive operator push for elevated :manual steps (1 sudo -v session per host)"
              :requires ([bb-flux.shell :as shell])
              :task     (apply shell/-main "push" *command-line-args*)}
+
+  sync-vars {:doc      "Securely copy local untracked vars.edn to a fleet host over fingerprint/agent SSH (--host <name>, --dry-run)"
+             :requires ([bb-flux.shell :as shell])
+             :task     (apply shell/-main "sync-vars" *command-line-args*)}
 
   test      {:doc      "Run Slices 01–03 acceptance tests + 12 adversarial probes"
              :requires ([clojure.test :as t]

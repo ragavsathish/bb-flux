@@ -228,7 +228,7 @@
     (let [svc (str (:service step))]
       (assoc step
              :name  (or (:name step) (str "Start service " svc))
-             :check (or (:check step) (str "brew services info " svc " --json | grep -q '\"running\": true'"))
+             :check (or (:check step) (str "brew services list | grep -Eq '^" svc "[[:space:]]+started'"))
              :apply (or (:apply step) (str (when (elevated? step) "sudo ") "brew services start " svc))))
     step))
 
@@ -256,6 +256,17 @@
                 {:step step :missing missing}))
             {:step norm :missing []}
             fields)))
+
+(defn build-batch-push-script
+  "Combine pending manual push steps into one `set -e` shell script with a single upfront `sudo -v`
+   when any step requires elevation (one password / Touch ID prompt per host session)."
+  [steps]
+  (when (seq steps)
+    (let [needs-sudo? (some elevated? steps)
+          parts       (cond-> ["set -e"]
+                        needs-sudo? (conj "sudo -v")
+                        true        (into (map :apply steps)))]
+      (str/join "\n" parts))))
 
 (defn render-brewfile
   "Render deterministic sorted Brewfile text for unprivileged packages (@item-02-005)."

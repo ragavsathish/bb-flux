@@ -75,3 +75,26 @@ Feature: Convergers, Local Variables, and Manual Push (Slice 03)
     When the operator runs manual push with preview enabled
     Then exact planned commands are printed with zero executions
     And when the operator runs manual push without preview, each step runs check-then-apply idempotently
+
+  @item-03-011
+  Scenario: Unsafe remote host identifiers and wrapped elevation commands are refused pre-flight
+    Given a manual push target host starts with a leading dash or contains shell metacharacters or whitespace
+    Or an automated command resource wraps administrative elevation through a path prefix or subshell wrapper
+    When manual push or automated reconciliation runs
+    Then the unsafe host identifier or wrapped elevation command is refused pre-flight before execution
+
+  @item-03-012
+  Scenario: Manual push batches all pending elevated steps for one host into a single interactive session
+    Given a desired-state catalog defines multiple pending elevated manual steps for the same target host
+    When the operator runs manual push without preview twice in succession
+    Then the first run checks all steps and executes all pending steps inside a single interactive elevation session for that host
+    And the second run sees all checks pass and opens zero elevation sessions
+
+  @item-03-013
+  Scenario: Local variable synchronization copies untracked overrides idempotently with private permissions
+    Given a machine has an untracked local variables file and a valid remote target host
+    When the operator previews and then runs variable synchronization twice against the remote host
+    Then preview mode reports the planned private transfer without mutating the remote host
+    And the first run transfers the file with private directory and file permissions
+    And the second run detects a matching digest and skips transfer as a no-op
+    And unsafe remote host names or a missing local variables file are refused pre-flight
