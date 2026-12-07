@@ -7,16 +7,16 @@
 
 | Dimension | Measured Evidence |
 |---|---|
-| **Generated At (UTC)** | `2026-12-07T06:04:30.708171323Z` |
-| **Git Commit** | `09d7c4e` (`09d7c4e060019106d46b950293b2534035fa322d`) (dirty working tree) |
+| **Generated At (UTC)** | `2026-12-07T06:40:55.006307399Z` |
+| **Git Commit** | `deb51dd` (`deb51ddb9fbd7588b96648f87bb62833d2834127`) (dirty working tree) |
 | **Runtime** | `babashka v1.13.230` |
 | **Raw Evidence Grounded** | **7 / 7** SHA-256 verified & cited |
 | **Spec Scenarios Verified** | **39 / 39** (`100%` stamped `@item-NN-NNN` -> passing test) |
 | **OTS Risk Controls Verified** | **11 / 11** risks across `9` OTS items |
-| **Adversarial & CLI Probes** | **12 / 12** passing (`PROBE-01`..`PROBE-12`) |
-| **Allure Results Validated** | **53** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
-| **Total Tests & Assertions** | **53** tests, **359** assertions, **0** failures, **0** errors |
-| **Real `state.edn` Verification** | `ok=True` (`32` pull resources, `2` manual push steps, placeholder refusal=`True`) |
+| **Adversarial & CLI Probes** | **13 / 13** passing (`PROBE-01`..`PROBE-13`) |
+| **Allure Results Validated** | **54** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
+| **Total Tests & Assertions** | **54** tests, **376** assertions, **0** failures, **0** errors |
+| **Real `state.edn` Verification** | `ok=True` (`33` pull resources, `2` manual push steps, placeholder refusal=`True`) |
 
 ## 1. Immutable Raw Evidence (`raw/` -> SHA-256 -> Citations)
 
@@ -94,15 +94,16 @@
 
 | Probe | Scope | Assertions | Duration (ms) | Verdict |
 |---|---|---:|---:|---|
-| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 18 | 1182.5 | **PASS** |
-| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 554.0 | **PASS** |
-| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 16 | 8.0 | **PASS** |
-| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 20 | 8.2 | **PASS** |
+| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 18 | 1135.6 | **PASS** |
+| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 713.2 | **PASS** |
+| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 16 | 7.9 | **PASS** |
+| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 20 | 9.0 | **PASS** |
 | `PROBE-05` | Brewfile Ruby DSL & option-injection package name probes | 14 | 0.2 | **PASS** |
 | `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 4.1 | **PASS** |
-| `PROBE-07` | Real state.edn full convergence, double-apply idempotency & 3-way drift repair | 19 | 18.3 | **PASS** |
-| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, collision, multi-line injection) | 4 | 4.0 | **PASS** |
-| `PROBE-09` | Mid-apply package/cmd failure journaling & clean retry recovery | 7 | 3.8 | **PASS** |
-| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 464.0 | **PASS** |
+| `PROBE-07` | Real state.edn full convergence, double-apply idempotency & 3-way drift repair | 19 | 17.6 | **PASS** |
+| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, collision, multi-line injection) | 4 | 4.5 | **PASS** |
+| `PROBE-09` | Mid-apply package/cmd failure journaling & clean retry recovery | 7 | 3.9 | **PASS** |
+| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 459.3 | **PASS** |
 | `PROBE-11` | Read-only 0444 managed file update & directory-at-line-target resilience | 4 | 6.2 | **PASS** |
-| `PROBE-12` | Real bun-converge! SHA-256 stamp idempotency & manifest invalidation probe | 7 | 227.2 | **PASS** |
+| `PROBE-12` | Real bun-converge! SHA-256 stamp idempotency & manifest invalidation probe | 7 | 219.4 | **PASS** |
+| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 5.1 | **PASS** |
