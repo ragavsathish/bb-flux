@@ -95,8 +95,8 @@ Feature: Bootstrap enrollment and fleet expansion
       And "compact-only" is written, "editor-dropin" is pruned, and status records last applied profile "compact"
 
     @item-02-011
-    Scenario: Invalid fleet identifiers and symlinked parent directories escaping user home are refused pre-flight
+    Scenario: Invalid fleet identifiers and symlinks (parent or leaf, existing or dangling) escaping user home are refused pre-flight
       Given a machine invoked with an invalid fleet identifier containing path traversal characters
       When enrollment or reconciliation runs
       Then the command exits with failure refusing the invalid fleet identifier without mutating disk
-      And when a managed file target traverses through a symlinked parent directory pointing outside user home, reconciliation refuses pre-flight before mutating disk
+      And when a managed target traverses a symlinked parent directory or is itself an existing or dangling leaf symlink pointing outside user home, reconciliation refuses pre-flight before mutating disk

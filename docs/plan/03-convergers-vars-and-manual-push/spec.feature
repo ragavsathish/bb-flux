@@ -84,10 +84,11 @@ Feature: Convergers, Local Variables, and Manual Push (Slice 03)
     Then the unsafe host identifier or wrapped elevation command is refused pre-flight before execution
 
   @item-03-012
-  Scenario: Manual push batches all pending elevated steps for one host into a single interactive session
-    Given a desired-state catalog defines multiple pending elevated manual steps for the same target host
-    When the operator runs manual push without preview twice in succession
-    Then the first run checks all steps and executes all pending steps inside a single interactive elevation session for that host
+  Scenario: Manual push batches all pending elevated steps for an explicit target host across profiles into one session
+    Given a desired-state catalog defines multiple pending elevated manual steps for a remote target host under a different profile than the operator's local workstation
+    When the operator runs manual push targeting that remote host in preview mode and then twice without preview
+    Then preview mode prints the planned steps for that target host without opening remote sessions or mutating state
+    And the first non-preview run selects all manual steps for that target host without filtering by the caller's local profile, checks all steps, and executes all pending steps inside a single interactive elevation session
     And the second run sees all checks pass and opens zero elevation sessions
 
   @item-03-013
@@ -98,3 +99,18 @@ Feature: Convergers, Local Variables, and Manual Push (Slice 03)
     And the first run transfers the file with private directory and file permissions
     And the second run detects a matching digest and skips transfer as a no-op
     And unsafe remote host names or a missing local variables file are refused pre-flight
+
+  @item-03-014
+  Scenario: External secret-store references in local variables resolve in memory while pull ignores elevation secret keys
+    Given the untracked machine-local variables file contains a secret-store reference for a configuration value and a separate elevation-secret key
+    When automated pull reconciliation runs
+    Then the configuration secret reference is resolved strictly in memory via direct argument invocation
+    And the elevation-secret key is never queried during automated pull
+    And malformed secret-store references (invalid segment structure, control characters, or shell metacharacters) or a locked secret store fail pre-flight without invoking the secret store or writing partial state
+
+  @item-03-015
+  Scenario: Manual push fetches an elevation secret once and pipes it strictly via standard input without leaking
+    Given a remote target host has multiple pending elevated manual steps under its own profile and an elevation-secret reference configured on the operator's workstation
+    When the operator runs manual push targeting that remote host twice without overriding local profile
+    Then the first run selects the target host's steps, queries the secret store once, pipes the credential strictly via standard input to the single batched elevation session, and never leaks the credential into command arguments, logs, or files
+    And the second run observes all checks passing and makes zero secret-store queries and zero elevation sessions

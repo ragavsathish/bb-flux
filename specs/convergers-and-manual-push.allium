@@ -54,9 +54,15 @@ entity ManualPushStep {
 -- 5. Automated pull reconciliation refuses any resource in `resources` marked elevated or
 --    invoking an elevation wrapper, and never executes entries from `manual`.
 -- 6. Elevated steps in `manual` run only through the explicit interactive operator push
---    command, honoring read-only preview mode and check-before-apply idempotency.
+--    command, honoring offline non-mutating preview mode and check-before-apply idempotency.
 -- 7. Remote push and variable-sync host identifiers must pass strict safe-name validation
---    (no leading dash, whitespace, or metacharacters), and pending manual steps for one
---    host batch into a single interactive elevation session (zero sessions when converged).
+--    (no leading dash, whitespace, or metacharacters). When an explicit target host is
+--    supplied to manual push, all manual steps declared for that target host are selected
+--    regardless of the caller's local machine profile; pending manual steps for one host
+--    batch into a single interactive elevation session (zero sessions when converged).
 -- 8. Local variable synchronization enforces private permissions, supports read-only preview,
 --    and skips transfer when the remote content digest already matches the local file.
+-- 9. External secret-store URIs in local variables must pass strict safe-segment validation
+--    (rejecting malformed segment counts, control chars, and shell metacharacters) pre-flight;
+--    elevation-secret keys are never queried on pull and, on manual push, are queried at most
+--    once per pending host and piped strictly via standard input without appearing in arguments or logs.

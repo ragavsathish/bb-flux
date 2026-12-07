@@ -307,16 +307,18 @@ SH
 
 chmod +x "$WORLD_BIN"/*
 
+IMPL_BB_EDN="${BB_FLUX_IMPL:-$ROOT/impl/bb.edn}"
+
 bb_air() {
   HOME="$WORLD_DIR/air" WORLD_HOST="air" BB_FLUX_REPO="$WORLD_DIR/air/bb-flux" \
     BB_FLUX_PROFILE="workstation" PATH="$WORLD_BIN:$PATH" \
-    "$BB_BIN" --config "$ROOT/impl/bb.edn" "$@"
+    "$BB_BIN" --config "$IMPL_BB_EDN" "$@"
 }
 
 bb_mini() {
   HOME="$WORLD_DIR/mini" WORLD_HOST="mini" BB_FLUX_REPO="$WORLD_DIR/mini/bb-flux" \
     BB_FLUX_PROFILE="compact" PATH="$WORLD_BIN:$PATH" \
-    "$BB_BIN" --config "$ROOT/impl/bb.edn" "$@"
+    "$BB_BIN" --config "$IMPL_BB_EDN" "$@"
 }
 
 count_audit() {

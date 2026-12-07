@@ -552,7 +552,7 @@
           (is (= 1 (count @calls))))
         (finally (fs/delete-tree root))))))
 
-(deftest ^{:probe "PROBE-16" :probe-title "1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard)"}
+(deftest ^{:items ["item-03-014"] :probe "PROBE-16" :probe-title "1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard)"}
   probe-16-onepassword-op-vars-harness
   (testing "PROBE-16: op:// vars resolve in memory via fake op CLI, pull ignores :mini-sudo-op, bad op:// refused"
     (with-git-env
@@ -598,7 +598,7 @@
             (is (false? (:ok? r-fail)))
             (is (= :op-failed (:outcome r-fail)))))))))
 
-(deftest ^{:probe "PROBE-17" :probe-title "1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks)"}
+(deftest ^{:items ["item-03-015"] :probe "PROBE-17" :probe-title "1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks)"}
   probe-17-onepassword-sudo-stdin-push-harness
   (testing "PROBE-17: real bb push --host mini fetches 1Password secret once via op read and pipes strictly via stdin"
     (let [root      (str (fs/create-temp-dir {:prefix "bb-flux-1p-push-"}))

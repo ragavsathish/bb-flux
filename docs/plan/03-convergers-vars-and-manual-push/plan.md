@@ -7,8 +7,8 @@
   - [`raw/sources/2026-12-06-owner-brewfile.md`](../../../raw/sources/2026-12-06-owner-brewfile.md)
   - [`raw/sources/2026-12-06-owner-global-cli-tools.md`](../../../raw/sources/2026-12-06-owner-global-cli-tools.md)
   - [`raw/sources/2026-12-06-owner-full-setup-edn.md`](../../../raw/sources/2026-12-06-owner-full-setup-edn.md)
-- **Behavioral Spec:** [`spec.feature`](spec.feature) (`@item-03-001`–`@item-03-013`)
-- **Decisions:** [`decisions.md`](decisions.md) (`D3-1`–`D3-8`)
+- **Behavioral Spec:** [`spec.feature`](spec.feature) (`@item-03-001`–`@item-03-015`)
+- **Decisions:** [`decisions.md`](decisions.md) (`D3-1`–`D3-9`)
 - **Formal Model:** [`specs/convergers-and-manual-push.allium`](../../../specs/convergers-and-manual-push.allium)
 
 ## Scope
