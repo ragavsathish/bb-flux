@@ -7,16 +7,16 @@
 
 | Dimension | Measured Evidence |
 |---|---|
-| **Generated At (UTC)** | `2026-12-07T23:38:03.806481523Z` |
-| **Git Commit** | `8f9e2be` (`8f9e2be798fdeb21cdfdca5b480f0381e3205bf1`) (clean) |
+| **Generated At (UTC)** | `2026-12-08T05:56:42.171625258Z` |
+| **Git Commit** | `5f90b5f` (`5f90b5f6249ceb22d38b735db208674f181a9413`) (clean) |
 | **Runtime** | `babashka v1.13.230` |
-| **Raw Evidence Grounded** | **8 / 8** SHA-256 verified & cited |
-| **Spec Scenarios Verified** | **54 / 54** (`100%` stamped `@item-NN-NNN` -> passing test) |
+| **Raw Evidence Grounded** | **9 / 9** SHA-256 verified & cited |
+| **Spec Scenarios Verified** | **60 / 60** (`100%` stamped `@item-NN-NNN` -> passing test) |
 | **OTS Risk Controls Verified** | **11 / 11** risks across `9` OTS items |
 | **Adversarial & CLI Probes** | **18 / 18** passing (`PROBE-01`..`PROBE-18`) |
-| **Allure Results Validated** | **62** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
-| **Total Tests & Assertions** | **62** tests, **448** assertions, **0** failures, **0** errors |
-| **Real `state.edn` Verification** | `ok=True` (`33` pull resources, `3` manual push steps, placeholder refusal=`True`) |
+| **Allure Results Validated** | **68** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
+| **Total Tests & Assertions** | **68** tests, **506** assertions, **0** failures, **0** errors |
+| **Real `state.edn` Verification** | `ok=True` (`34` pull resources, `3` manual push steps, placeholder refusal=`True`) |
 
 ## 1. Immutable Raw Evidence (`raw/` -> SHA-256 -> Citations)
 
@@ -25,6 +25,7 @@
 | `raw/interviews/2026-12-06-owner-bootstrap-intent.md` | `cab4a7245fabfa07…` | `docs/wiki/index.md`, `docs/wiki/problem-statements-and-tensions.md`, `docs/wiki/reconciliation-and-state.md`, `docs/wiki/requirements.md`, `docs/plan/01-reconciliation-core/plan.md`, `docs/plan/02-bootstrap-enrollment-and-fleet/plan.md` |
 | `raw/interviews/2026-12-06-owner-discovery-process-and-ots-risk.md` | `68225f4952744e0c…` | `spikes/README.md` |
 | `raw/interviews/2026-12-06-owner-privilege-boundary.md` | `d6273069b4db8c4b…` | `docs/wiki/index.md`, `docs/wiki/problem-statements-and-tensions.md`, `docs/wiki/reconciliation-and-state.md`, `docs/wiki/requirements.md`, `docs/plan/01-reconciliation-core/decisions.md`, `docs/plan/01-reconciliation-core/plan.md`, `docs/plan/02-bootstrap-enrollment-and-fleet/plan.md` |
+| `raw/interviews/2026-12-07-owner-scheduled-user-jobs.md` | `b373d6ab42b0efcd…` | `docs/wiki/requirements.md`, `docs/plan/05-scheduled-user-jobs/decisions.md`, `docs/plan/05-scheduled-user-jobs/plan.md` |
 | `raw/interviews/2026-12-07-owner-world-harness.md` | `aa9ee4918454abcc…` | `docs/wiki/requirements.md`, `docs/plan/04-world-harness/decisions.md`, `docs/plan/04-world-harness/plan.md` |
 | `raw/sources/2026-12-06-initial-reconciler-notes.md` | `03e3d539d1b3a785…` | `docs/wiki/fleet-and-profiles.md`, `docs/wiki/index.md`, `docs/wiki/problem-statements-and-tensions.md`, `docs/wiki/reconciliation-and-state.md`, `docs/wiki/requirements.md`, `docs/plan/01-reconciliation-core/decisions.md`, `docs/plan/01-reconciliation-core/plan.md`, `docs/plan/02-bootstrap-enrollment-and-fleet/plan.md` |
 | `raw/sources/2026-12-06-owner-brewfile.md` | `0e807dacab1e8cf1…` | `docs/plan/03-convergers-vars-and-manual-push/plan.md` |
@@ -79,16 +80,22 @@
 | `@item-03-013` | `03-convergers-vars-and-manual-push` | Local variable synchronization copies untracked overrides idempotently with private permissions | `probe-15-sync-vars-secure-copy-and-host-safety` | 11 | **PASS** |
 | `@item-03-014` | `03-convergers-vars-and-manual-push` | External secret-store references in local variables resolve in memory while pull ignores elevation secret keys | `probe-16-onepassword-op-vars-harness` | 9 | **PASS** |
 | `@item-03-015` | `03-convergers-vars-and-manual-push` | Manual push fetches an elevation secret once and pipes it strictly via standard input without leaking | `probe-17-onepassword-sudo-stdin-push-harness` | 9 | **PASS** |
-| `@item-04-001` | `04-world-harness` | Isolated two-machine world bootstraps cleanly and tears down all daemons and temp files on exit | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
-| `@item-04-002` | `04-world-harness` | Realistic remote transport and identity-agent daemon verify generated client configuration end-to-end | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
-| `@item-04-003` | `04-world-harness` | Realistic local network secret-store service enforces authentication, live lock state, and audit logging | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
-| `@item-04-004` | `04-world-harness` | Stateful per-host OS-boundary simulators enforce syntax and per-session elevation isolation | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
-| `@item-04-005` | `04-world-harness` | End-to-end two-machine pull convergence, idempotency, and private variable sync pass against real catalog | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
-| `@item-04-006` | `04-world-harness` | Cross-host elevated push verifies offline preview, single-query stdin delivery, idempotency, and partial drift repair | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
-| `@item-04-007` | `04-world-harness` | Fault injection verifies clean refusal on locked secret store and wrong elevation credential | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
-| `@item-04-008` | `04-world-harness` | Zero secret leakage audit scans all audit logs, server logs, and virtual host filesystems | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 24 | **PASS** |
+| `@item-04-001` | `04-world-harness` | Isolated two-machine world bootstraps cleanly and tears down all daemons and temp files on exit | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
+| `@item-04-002` | `04-world-harness` | Realistic remote transport and identity-agent daemon verify generated client configuration end-to-end | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
+| `@item-04-003` | `04-world-harness` | Realistic local network secret-store service enforces authentication, live lock state, and audit logging | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
+| `@item-04-004` | `04-world-harness` | Stateful per-host OS-boundary simulators enforce syntax and per-session elevation isolation | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
+| `@item-04-005` | `04-world-harness` | End-to-end two-machine pull convergence, idempotency, and private variable sync pass against real catalog | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
+| `@item-04-006` | `04-world-harness` | Cross-host elevated push verifies offline preview, single-query stdin delivery, idempotency, and partial drift repair | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
+| `@item-04-007` | `04-world-harness` | Fault injection verifies clean refusal on locked secret store and wrong elevation credential | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
+| `@item-04-008` | `04-world-harness` | Zero secret leakage audit scans all audit logs, server logs, and virtual host filesystems | `t-04-001-through-008-realistic-world-and-keep-realism-audit` | 25 | **PASS** |
 | `@item-04-009` | `04-world-harness` | Pluggable target override grades external clean-room candidate implementations without modifying harness | `t-04-009-pluggable-target-override` | 2 | **PASS** |
 | `@item-04-010` | `04-world-harness` | Harness soundness rejects sabotaged reconcilers that leak secrets, break idempotency, or bypass safety guards | `t-04-010-soundness-sabotage-killing-and-sigterm` | 4 | **PASS** |
+| `@item-05-001` | `05-scheduled-user-jobs` | Declarative user background job renders manifest and registers once in user scope | `t-05-001-declarative-job-renders-and-registers-once` | 11 | **PASS** |
+| `@item-05-002` | `05-scheduled-user-jobs` | Repeat reconciliation with unchanged job definition is a strict no-op | `t-05-002-repeat-reconcile-unchanged-job-is-strict-noop` | 4 | **PASS** |
+| `@item-05-003` | `05-scheduled-user-jobs` | Updating a declared job's schedule or template variables reloads the job cleanly | `t-05-003-updating-job-or-local-vars-reloads-cleanly` | 5 | **PASS** |
+| `@item-05-004` | `05-scheduled-user-jobs` | Removing a declared job or switching profiles unloads and deletes only managed jobs | `t-05-004-removing-job-or-switching-profile-unloads-and-prunes-only-managed` | 8 | **PASS** |
+| `@item-05-005` | `05-scheduled-user-jobs` | Unsafe job labels, invalid schedules, home-escaping paths, and elevated commands are refused pre-flight | `t-05-005-preflight-refuses-unsafe-labels-schedules-paths-and-elevation` | 17 | **PASS** |
+| `@item-05-006` | `05-scheduled-user-jobs` | Check mode previews planned job creation, reload, and orphan unload without mutating state | `t-05-006-check-mode-previews-create-reload-and-unload-without-mutating` | 8 | **PASS** |
 
 ## 3. OTS Risk -> Controlling Spec -> Live Test Evidence
 
@@ -110,21 +117,21 @@
 
 | Probe | Scope | Assertions | Duration (ms) | Verdict |
 |---|---|---:|---:|---|
-| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 18 | 1581.2 | **PASS** |
-| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 820.2 | **PASS** |
-| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 16 | 11.7 | **PASS** |
-| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 20 | 11.3 | **PASS** |
+| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 18 | 1430.7 | **PASS** |
+| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 743.0 | **PASS** |
+| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 16 | 10.4 | **PASS** |
+| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 20 | 10.2 | **PASS** |
 | `PROBE-05` | Brewfile Ruby DSL & option-injection package name probes | 14 | 0.3 | **PASS** |
-| `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 4.8 | **PASS** |
-| `PROBE-07` | Real state.edn full convergence, double-apply idempotency & 3-way drift repair | 19 | 21.4 | **PASS** |
-| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, collision, multi-line injection) | 4 | 6.6 | **PASS** |
-| `PROBE-09` | Mid-apply package/cmd failure journaling & clean retry recovery | 7 | 10.0 | **PASS** |
-| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 636.8 | **PASS** |
-| `PROBE-11` | Read-only 0444 managed file update & directory-at-line-target resilience | 4 | 8.9 | **PASS** |
-| `PROBE-12` | Real bun-converge! SHA-256 stamp idempotency & manifest invalidation probe | 7 | 314.5 | **PASS** |
-| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 7.1 | **PASS** |
-| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending installs, 0 when converged) | 11 | 1.0 | **PASS** |
-| `PROBE-15` | Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard | 11 | 3.3 | **PASS** |
-| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 473.6 | **PASS** |
-| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 262.4 | **PASS** |
-| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 45136.3 | **PASS** |
+| `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 4.5 | **PASS** |
+| `PROBE-07` | Real state.edn full convergence, double-apply idempotency & 3-way drift repair | 23 | 22.1 | **PASS** |
+| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, collision, multi-line injection) | 4 | 4.9 | **PASS** |
+| `PROBE-09` | Mid-apply package/cmd failure journaling & clean retry recovery | 7 | 6.2 | **PASS** |
+| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 505.8 | **PASS** |
+| `PROBE-11` | Read-only 0444 managed file update & directory-at-line-target resilience | 4 | 6.7 | **PASS** |
+| `PROBE-12` | Real bun-converge! SHA-256 stamp idempotency & manifest invalidation probe | 7 | 291.2 | **PASS** |
+| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 5.9 | **PASS** |
+| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending installs, 0 when converged) | 11 | 0.8 | **PASS** |
+| `PROBE-15` | Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard | 11 | 2.7 | **PASS** |
+| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 424.2 | **PASS** |
+| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 253.1 | **PASS** |
+| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 43637.8 | **PASS** |
