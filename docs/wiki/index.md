@@ -40,7 +40,8 @@ operating system it is built.
   [`specs/reconciliation-core.allium`](../../specs/reconciliation-core.allium),
   [`specs/bootstrap-fleet.allium`](../../specs/bootstrap-fleet.allium),
   [`specs/convergers-and-manual-push.allium`](../../specs/convergers-and-manual-push.allium),
-  [`specs/world-harness.allium`](../../specs/world-harness.allium)
+  [`specs/world-harness.allium`](../../specs/world-harness.allium),
+  [`specs/scheduled-user-jobs.allium`](../../specs/scheduled-user-jobs.allium)
 - **Slice 01 (`ready-for-development`):**
   [`01-reconciliation-core`](../plan/01-reconciliation-core/plan.md)
   ([`spec.feature`](../plan/01-reconciliation-core/spec.feature),
@@ -57,3 +58,7 @@ operating system it is built.
   [`04-world-harness`](../plan/04-world-harness/plan.md)
   ([`spec.feature`](../plan/04-world-harness/spec.feature),
   [`decisions.md`](../plan/04-world-harness/decisions.md))
+- **Slice 05 (`ready-for-development`):**
+  [`05-scheduled-user-jobs`](../plan/05-scheduled-user-jobs/plan.md)
+  ([`spec.feature`](../plan/05-scheduled-user-jobs/spec.feature),
+  [`decisions.md`](../plan/05-scheduled-user-jobs/decisions.md))

@@ -10,4 +10,7 @@
  :keeper-sock "/Users/your-username/Library/Group Containers/24N4326939.com.keepersecurity.passwordmanager/keeper-ssh-agent.sock"
  ;; Optional: 1Password Touch ID ref for single-prompt remote `bb push --host mini` (piped strictly over stdin to `sudo -S -v`):
  ;; :mini-sudo-op "op://Personal/MacMini/password"
+ ;; Optional: customize the 30-minute macOS sidebar notification banner (`com.bb-flux.notify-30m`):
+ ;; :notify-title   "Check-in"
+ ;; :notify-message "30 min check-in"
  }

@@ -233,14 +233,15 @@
 
 (deftest ^{:probe "PROBE-07" :probe-title "Real state.edn full convergence, double-apply idempotency & 3-way drift repair"}
   probe-07-real-state-edn-convergence-idempotency-and-drift
-  (testing "PROBE-07: real state.edn converges all 32 resources, is 0-write idempotent on repeat, and repairs drift"
+  (testing "PROBE-07: real state.edn converges all 33 resources, is 0-write idempotent on repeat, and repairs drift"
     (let [root  (str (fs/create-temp-dir {:prefix "bb-flux-real-"}))
           home  (str (fs/path root "home"))
           paths (core/canonical-paths "bb-flux" home)
           cat   (edn/read-string (slurp (str (fs/path (repo-root) "state.edn"))))
           pkg-ok (atom false)
           bun-ok (atom false)
-          cmd-ok (atom #{})]
+          cmd-ok (atom #{})
+          job-ok (atom #{})]
       (fs/create-dirs home)
       (try
         (shell/atomic-spit! (:vars-file paths) (slurp (str (fs/path (repo-root) "vars.example.edn"))))
@@ -254,30 +255,40 @@
                     :bun-fn  (fn [_] (if @bun-ok {:ok? true :installed? false}
                                        (do (reset! bun-ok true) {:ok? true :installed? true})))
                     :cmd-fn  (fn [c] (if (contains? @cmd-ok (:name c)) {:ok? true :applied? false}
-                                       (do (swap! cmd-ok conj (:name c)) {:ok? true :applied? true})))}
+                                       (do (swap! cmd-ok conj (:name c)) {:ok? true :applied? true})))
+                    :launchctl-fn (fn [action label _]
+                                    (case action
+                                      :loaded?   (contains? @job-ok label)
+                                      :bootout   (do (swap! job-ok disj label) {:ok? true})
+                                      :bootstrap (do (swap! job-ok conj label) {:ok? true})))}
               r1   (shell/reconcile! opts)
               r2   (shell/reconcile! (assoc opts :force? true))
               kmin (shell/expand-path home "~/.ssh/config.d/keeper-mini")
               sshc (shell/expand-path home "~/.ssh/config")
               zrc  (shell/expand-path home "~/.zshrc")
               bpkg (shell/expand-path home "~/mac-setup/bun-global/package.json")
-              brv  (shell/expand-path home "~/Library/Application Support/BraveSoftware/Brave-Browser/External Extensions/bfogiafebfohielmmehodmfbbebbbpei.json")]
+              brv  (shell/expand-path home "~/Library/Application Support/BraveSoftware/Brave-Browser/External Extensions/bfogiafebfohielmmehodmfbbebbbpei.json")
+              npl  (shell/expand-path home "~/Library/LaunchAgents/com.bb-flux.notify-30m.plist")]
           (is (= 0 (:exit r1)))
           (is (true? (:packages-installed? r1)))
           (is (= 1 (:bundles-installed r1)))
           (is (= 2 (:cmds-applied r1)))
+          (is (= 1 (:jobs-applied r1)))
+          (is (fs/exists? npl))
+          (is (str/includes? (slurp npl) "<integer>1800</integer>"))
           (is (= "rw-------" (fs/posix->str (fs/posix-file-permissions kmin))))
           (is (= "Include config.d/*" (first (str/split-lines (slurp sshc)))))
           (is (str/includes? (slurp sshc) "Host existing"))
           (is (str/includes? (slurp zrc) "# my custom zshrc"))
           (is (= "global-cli-tools" (:name (json/parse-string (slurp bpkg) true))))
           (is (fs/exists? brv))
-          ;; Pass 2 (--force): strictly 0 writes, 0 installs, 0 cmd applies!
+          ;; Pass 2 (--force): strictly 0 writes, 0 installs, 0 cmd applies, 0 job reloads!
           (is (= 0 (:exit r2)))
           (is (= 0 (:writes r2)))
           (is (false? (:packages-installed? r2)))
           (is (= 0 (:bundles-installed r2)))
           (is (= 0 (:cmds-applied r2)))
+          (is (= 0 (:jobs-applied r2)))
           ;; Inject 3 drifts: chmod keeper-mini, strip Include line, tamper keeper.zsh
           (fs/set-posix-file-permissions kmin "rw-r--r--")
           (spit sshc "Host existing\n  HostName 10.0.0.1\n")

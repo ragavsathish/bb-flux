@@ -70,6 +70,11 @@ before being frozen into executable `docs/plan/` slices.
   daemons and protocols wherever possible plus stateful OS-boundary simulators)
   that verifies any compliant reconciler against the real catalog and rejects
   sabotaged implementations without leaking processes or credentials.
+- **UR-14 — Manage user-scope background jobs declaratively without raw markup:**
+  As a fleet operator, I want to declare recurring unprivileged user background
+  jobs (such as a customizable 30-minute desktop sidebar notification) as
+  structured catalog data without hand-writing raw scheduler markup, with
+  idempotent reload on edits and automatic unload on removal.
 
 ---
 
@@ -100,3 +105,6 @@ before being frozen into executable `docs/plan/` slices.
 | **SR-21** | The external integration world harness uses real unprivileged local daemons and protocols (upstream catalog repository, loopback remote-shell server, live identity-agent socket, authenticated local network secret-store service) paired with stateful per-host boundary simulators, with zero in-process mocks inside the system-under-test. | `UR-13`, [`raw/interviews/2026-12-07-owner-world-harness.md`](../../raw/interviews/2026-12-07-owner-world-harness.md) | — |
 | **SR-22** | Every harness run enforces per-session elevation isolation, zero credential leakage across all audit logs and host trees, and complete teardown of all ephemeral daemons and temporary workspaces on normal or failure exit (with optional keep-on-exit workspace inspection). | `UR-13`, [`raw/interviews/2026-12-07-owner-world-harness.md`](../../raw/interviews/2026-12-07-owner-world-harness.md) | — |
 | **SR-23** | The harness supports pluggable system-under-test targeting and proves soundness by passing a compliant reconciler while exiting non-zero against sabotaged reconciler mutants that leak secrets, break idempotency, omit transport option separators, or ignore fault injection. | `UR-13`, [`raw/interviews/2026-12-07-owner-world-harness.md`](../../raw/interviews/2026-12-07-owner-world-harness.md) | — |
+| **SR-24** | Declarative user-scope background job records render deterministic scheduler manifests inside user home from structured data with variable expansion, refusing invalid labels, schedules, home-escaping paths, or elevation wrappers pre-flight. | `UR-14`, [`raw/interviews/2026-12-07-owner-scheduled-user-jobs.md`](../../raw/interviews/2026-12-07-owner-scheduled-user-jobs.md) | — |
+| **SR-25** | Converging an unchanged, already-loaded user background job is a strict no-op, while updating its schedule, arguments, or local variables atomically rewrites the manifest and reloads the job once. | `UR-14`, [`raw/interviews/2026-12-07-owner-scheduled-user-jobs.md`](../../raw/interviews/2026-12-07-owner-scheduled-user-jobs.md) | — |
+| **SR-26** | Removing a managed user background job from the catalog or switching profiles automatically unloads it from the user scheduler and deletes its manifest using persisted job inventory without touching unmanaged jobs. | `UR-14`, [`raw/interviews/2026-12-07-owner-scheduled-user-jobs.md`](../../raw/interviews/2026-12-07-owner-scheduled-user-jobs.md) | — |

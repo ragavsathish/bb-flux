@@ -12,9 +12,11 @@
 {:hosts {}
 
  :vars
- {:mini-host   "<mac-mini-tailscale-name>"
-  :mini-user   "<your-username>"
-  :keeper-sock "<path-to-keeper-ssh-agent.sock>"}
+ {:mini-host      "<mac-mini-tailscale-name>"
+  :mini-user      "<your-username>"
+  :keeper-sock    "<path-to-keeper-ssh-agent.sock>"
+  :notify-title   "Check-in"
+  :notify-message "30 min check-in"}
 
  :resources
  [;; --- Shared Homebrew packages (unprivileged, both MacBook Air :workstation & Mac mini :compact) ---
@@ -115,6 +117,15 @@
    :name "Configure Docker context for Lima"
    :check "docker context ls -q | grep -qx lima-docker"
    :apply "docker context create lima-docker --docker \"host=unix://$HOME/.lima/docker/sock/docker.sock\" && docker context use lima-docker"
+   :profiles #{:workstation}}
+
+  ;; Declarative 30-minute custom macOS Notification Center (sidebar banner) job — zero raw XML!
+  {:type :launch-agent
+   :id :sidebar-notify-30m
+   :label "com.bb-flux.notify-30m"
+   :program ["/usr/bin/osascript" "-e" "display notification \"{{notify-message}}\" with title \"{{notify-title}}\""]
+   :interval 1800
+   :run-at-load false
    :profiles #{:workstation}}]
 
  ;; --- Privileged / sudo steps: NEVER run on pull; execute explicitly via `bb push` (1 sudo -v / Touch ID session per host) ---

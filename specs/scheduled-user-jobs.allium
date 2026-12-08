@@ -1,0 +1,36 @@
+-- Formal behavioral model for Slice 05: Declarative Unprivileged User Background Jobs
+-- Grounded in docs/wiki/requirements.md (UR-14, SR-24..SR-26)
+-- Stack-free behavioral specification.
+
+entity UserBackgroundJob {
+  label:       SafeJobLabel
+  program:     NonEmptyList<String>
+  interval:    PositiveInteger?       -- seconds (e.g. 1800 for 30 minutes)
+  calendar:    CalendarSpec?          -- optional hour/minute/weekday map
+  keep_alive:  Boolean?
+  run_at_load: Boolean
+  working_dir: HomeContainedPath?
+  env:         Map<String, String>?
+  stdout_path: HomeContainedPath?
+  stderr_path: HomeContainedPath?
+  profiles:    Set<Profile>
+}
+
+entity JobInventory {
+  managed_labels: Set<SafeJobLabel>
+}
+
+-- Invariants:
+-- 1. Every SafeJobLabel matches strict safe identifier syntax (no slashes, '..', whitespace,
+--    or leading dashes) and maps deterministically to one manifest inside the user's home.
+-- 2. Every program argument vector is non-empty, passes template variable resolution with no
+--    unresolved placeholders, and never invokes an administrative elevation wrapper.
+-- 3. At least one valid schedule or lifecycle trigger (positive interval, calendar spec,
+--    keep_alive, or run_at_load) must be configured; non-positive intervals are refused.
+-- 4. Convergence is strictly idempotent: unchanged rendered manifest + already loaded label
+--    triggers zero manifest writes and zero scheduler mutations.
+-- 5. Modifying any rendered field rewrites the manifest atomically and reloads (unload + load)
+--    the registration cleanly.
+-- 6. Orphan pruning operates exclusively on previously persisted managed_labels: removed or
+--    profile-excluded jobs are unloaded and their manifests deleted, while unmanaged user
+--    jobs are never touched.

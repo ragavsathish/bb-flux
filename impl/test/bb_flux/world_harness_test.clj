@@ -68,10 +68,10 @@
             (is (contains? statuses 401))
             (is (contains? statuses 200))
             (is (contains? statuses 423)))
-          ;; Structured command audit log across all 9 external tools
+          ;; Structured command audit log across all 10 external tools (including launchctl)
           (let [a-lines (str/split-lines (str/trim (slurp (str (fs/path kept-dir "state" "audit.jsonl")))))
                 tools   (set (map #(:tool (json/parse-string % true)) a-lines))]
-            (doseq [t ["op" "ssh" "scp" "brew" "bun" "sudo" "limactl" "docker" "pmset"]]
+            (doseq [t ["op" "ssh" "scp" "brew" "bun" "sudo" "limactl" "docker" "pmset" "launchctl"]]
               (is (contains? tools t) (str "missing tool in audit.jsonl: " t))))
           (finally
             (fs/delete-tree kept-dir)))))))

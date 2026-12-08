@@ -1194,6 +1194,87 @@ esac
 EOF
 chmod +x "$WORLD_BIN/docker"
 
+# --- $WORLD_BIN/launchctl stateful per-host simulator (validates real Apple plist XML via plistlib) ---
+cat > "$WORLD_BIN/launchctl" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+${WORLD_BIN@Q}/_audit launchctl "\$@"
+
+STATE_ROOT=${WORLD_STATE@Q}
+HOST="\${WORLD_HOST:-}"
+if [ -z "\$HOST" ]; then
+  case "\${HOME:-}" in
+    */air) HOST="air" ;;
+    */mini) HOST="mini" ;;
+    *) HOST="unknown" ;;
+  esac
+fi
+
+python3 - "\$STATE_ROOT" "\$HOST" "\$@" <<'PY'
+import os, plistlib, sys
+
+state_root, host = sys.argv[1], sys.argv[2]
+args = sys.argv[3:]
+db_path = os.path.join(state_root, host, "launchctl.db")
+os.makedirs(os.path.dirname(db_path), exist_ok=True)
+loaded = set()
+if os.path.exists(db_path):
+    with open(db_path, "r", encoding="utf-8") as fh:
+        loaded = {ln.strip() for ln in fh if ln.strip()}
+
+if not args:
+    sys.stderr.write("launchctl: missing subcommand\n")
+    sys.exit(1)
+
+sub = args[0]
+if sub == "print" and len(args) == 2:
+    parts = args[1].split("/", 2)
+    if len(parts) != 3 or parts[0] != "gui":
+        sys.stderr.write(f"launchctl print: invalid target {args[1]}\n")
+        sys.exit(1)
+    label = parts[2]
+    if label in loaded:
+        sys.stdout.write(f"gui/{parts[1]}/{label} = {{\n  state = waiting\n}}\n")
+        sys.exit(0)
+    sys.stderr.write(f"Could not find service \"{label}\" in domain\n")
+    sys.exit(113)
+elif sub == "bootstrap" and len(args) == 3:
+    domain, plist_path = args[1], args[2]
+    if not domain.startswith("gui/"):
+        sys.stderr.write(f"launchctl bootstrap: non-user domain refused: {domain}\n")
+        sys.exit(1)
+    with open(plist_path, "rb") as fh:
+        pl = plistlib.load(fh)
+    label = pl.get("Label")
+    prog = pl.get("ProgramArguments")
+    if not label or not isinstance(prog, list) or not prog:
+        sys.stderr.write("launchctl bootstrap: plist missing Label or ProgramArguments\n")
+        sys.exit(1)
+    loaded.add(label)
+    with open(db_path, "w", encoding="utf-8") as fh:
+        for lbl in sorted(loaded):
+            fh.write(lbl + "\n")
+    sys.exit(0)
+elif sub == "bootout" and len(args) == 2:
+    parts = args[1].split("/", 2)
+    if len(parts) != 3 or parts[0] != "gui":
+        sys.stderr.write(f"launchctl bootout: invalid target {args[1]}\n")
+        sys.exit(1)
+    label = parts[2]
+    if label in loaded:
+        loaded.remove(label)
+        with open(db_path, "w", encoding="utf-8") as fh:
+            for lbl in sorted(loaded):
+                fh.write(lbl + "\n")
+        sys.exit(0)
+    sys.exit(3)
+else:
+    sys.stderr.write(f"launchctl: unsupported arguments: {' '.join(args)}\n")
+    sys.exit(1)
+PY
+EOF
+chmod +x "$WORLD_BIN/launchctl"
+
 # Verify simulator syntax guards (Brewfile syntax, JSON bundle, missing '--' on ssh)
 BAD_BF="$WORLD_STATE/bad.Brewfile"
 printf 'invalid_directive "foo"\n' > "$BAD_BF"
@@ -1223,10 +1304,12 @@ log_stage "1" "Seed Air Untracked vars.edn"
 mkdir -p "$WORLD_DIR/air/.local/state/bb-flux"
 umask 077
 cat > "$WORLD_DIR/air/.local/state/bb-flux/vars.edn" <<EOF
-{:mini-host    "op://Personal/MacMini/hostname"
- :mini-user    "op://Personal/MacMini/username"
- :mini-sudo-op "op://Personal/MacMini/password"
- :keeper-sock  "$WORLD_DIR/keeper.sock"}
+{:mini-host      "op://Personal/MacMini/hostname"
+ :mini-user      "op://Personal/MacMini/username"
+ :mini-sudo-op   "op://Personal/MacMini/password"
+ :keeper-sock    "$WORLD_DIR/keeper.sock"
+ :notify-title   "Hydrate"
+ :notify-message "30 min stretch & water"}
 EOF
 umask 022
 assert_mode "$WORLD_DIR/air/.local/state/bb-flux/vars.edn" "600" "Air vars.edn seeded with 0600 permissions"
@@ -1276,6 +1359,22 @@ assert_file_contains "$WORLD_STATE/air/lima.db" "docker" "Air Lima docker VM con
 assert_file_contains "$WORLD_STATE/air/docker-contexts.db" "lima-docker" "Air Docker lima-docker context created"
 assert_eq "lima-docker" "$(cat "$WORLD_STATE/air/docker-current.db")" "Air Docker current context set to lima-docker"
 
+# Verify 30-min custom sidebar notification LaunchAgent plist (valid Apple plist XML + loaded in launchctl)
+NOTIFY_PLIST="$WORLD_DIR/air/Library/LaunchAgents/com.bb-flux.notify-30m.plist"
+[ -f "$NOTIFY_PLIST" ] || fail "Air 30-min notification plist missing: $NOTIFY_PLIST"
+python3 - "$NOTIFY_PLIST" <<'PY' || fail "Air 30-min notification plist invalid"
+import plistlib, sys
+with open(sys.argv[1], "rb") as fh:
+    pl = plistlib.load(fh)
+assert pl["Label"] == "com.bb-flux.notify-30m", pl
+assert pl["StartInterval"] == 1800, pl
+assert pl["RunAtLoad"] is False, pl
+assert pl["ProgramArguments"][0] == "/usr/bin/osascript", pl
+assert "30 min stretch & water" in pl["ProgramArguments"][2], pl
+assert "Hydrate" in pl["ProgramArguments"][2], pl
+PY
+assert_file_contains "$WORLD_STATE/air/launchctl.db" "com.bb-flux.notify-30m" "Air 30-min notification LaunchAgent registered in launchctl"
+
 run_logged "$WORLD_LOGS/stage2-status.log" bb_air status \
   || { cat "$WORLD_LOGS/stage2-status.log" >&2; fail "bb_air status failed"; }
 assert_file_matches "$WORLD_LOGS/stage2-status.log" 'ready[=:[:space:]]+true' "Air status reports ready=true"
@@ -1308,6 +1407,7 @@ S3_BREW_INST="$(audit_count_since "$S3_AUDIT_START" '.tool == "brew" and (.argv[
 S3_BUN_INST="$(audit_count_since "$S3_AUDIT_START" '.tool == "bun" and (.argv[0] == "install")')"
 S3_LIMA_START="$(audit_count_since "$S3_AUDIT_START" '.tool == "limactl" and (.argv[0] == "start")')"
 S3_DOCKER_CRT="$(audit_count_since "$S3_AUDIT_START" '.tool == "docker" and (.argv[0] == "context") and (.argv[1] == "create")')"
+S3_LCTL_MUT="$(audit_count_since "$S3_AUDIT_START" '.tool == "launchctl" and (.argv[0] == "bootstrap" or .argv[0] == "bootout")')"
 S3_PW_AUDIT="$(audit_count_since "$S3_AUDIT_START" '.tool == "op" and (.argv | join(" ") | contains("MacMini/password"))')"
 S3_PW_VAULT="$(vault_count_since "$S3_VAULT_START" '.uri == "op://Personal/MacMini/password"')"
 S3_SUDO_CNT="$(audit_count_since "$S3_AUDIT_START" '.tool == "sudo"')"
@@ -1316,6 +1416,7 @@ assert_eq "0" "$S3_BREW_INST"  "Stage 3: 0 redundant brew bundle install calls o
 assert_eq "0" "$S3_BUN_INST"   "Stage 3: 0 redundant bun install calls on --force"
 assert_eq "0" "$S3_LIMA_START" "Stage 3: 0 redundant limactl start calls on --force"
 assert_eq "0" "$S3_DOCKER_CRT" "Stage 3: 0 redundant docker context create calls on --force"
+assert_eq "0" "$S3_LCTL_MUT"   "Stage 3: 0 redundant launchctl bootstrap/bootout calls on --force"
 assert_eq "0" "$S3_PW_AUDIT"   "Stage 3: 0 MacMini/password reads in audit.jsonl"
 assert_eq "0" "$S3_PW_VAULT"   "Stage 3: 0 MacMini/password reads in vault-http.jsonl"
 assert_eq "0" "$S3_SUDO_CNT"   "Stage 3: 0 sudo invocations on --force"

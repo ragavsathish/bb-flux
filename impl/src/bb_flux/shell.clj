@@ -184,6 +184,18 @@
           {:ok? true :applied? true}
           {:ok? false :error (str "cmd '" name "' failed: " (:err ap))})))))
 
+(defn launchctl-action!
+  "Unprivileged user-scope launchctl boundary (D5-2 / @item-05-001..@item-05-004).
+   Supports :loaded?, :bootstrap, and :bootout under gui/<uid>."
+  [action label plist-path]
+  (let [uid-res (sh-run nil ["id" "-u"])
+        uid     (if (:ok? uid-res) (str/trim (:out uid-res)) "501")
+        domain  (str "gui/" uid)]
+    (case action
+      :loaded?   (:ok? (sh-run nil ["launchctl" "print" (str domain "/" label)]))
+      :bootout   (sh-run nil ["launchctl" "bootout" (str domain "/" label)])
+      :bootstrap (sh-run nil ["launchctl" "bootstrap" domain plist-path]))))
+
 (defn push-step!
   "Explicit interactive human push for elevated manual steps (D3-6 / @item-03-010)."
   [{:keys [name host check apply]}]
@@ -204,7 +216,7 @@
 
 (defn resolve-opts
   [{:keys [fleet-name home-dir repo-dir state-rel status-file lock-file vars-file profile hostname
-           drift-interval-seconds sync-fn pkg-fn bun-fn cmd-fn push-fn now-fn] :as opts}]
+           drift-interval-seconds sync-fn pkg-fn bun-fn cmd-fn launchctl-fn push-fn now-fn] :as opts}]
   (let [raw-home (fs/normalize (fs/path (or home-dir (default-home))))
         home     (str (if (fs/exists? raw-home) (fs/real-path raw-home) raw-home))
         paths    (core/canonical-paths (or fleet-name (System/getenv "BB_FLUX_NAME") core/default-fleet-name) home)
@@ -224,6 +236,7 @@
             :pkg-fn        (or pkg-fn brew-converge!)
             :bun-fn        (or bun-fn bun-converge!)
             :cmd-fn        (or cmd-fn cmd-converge!)
+            :launchctl-fn  (or launchctl-fn launchctl-action!)
             :push-fn       (or push-fn push-step!)
             :now-fn        (or now-fn now-iso)
             :expand-fn     #(expand-path home %)})))
@@ -236,7 +249,7 @@
   (into {} (for [p paths]
              [p (cond (not (fs/exists? p)) ::core/absent (fs/directory? p) ::dir :else (slurp p))])))
 
-(defn- preview-text [{:keys [creates updates prunes]} {:keys [dirs lines bundles cmds brewfile-change brewfile-text]}]
+(defn- preview-text [{:keys [creates updates prunes]} {:keys [dirs lines bundles cmds jobs orphan-jobs brewfile-change brewfile-text]}]
   (let [lines-out (concat
                     (for [d dirs :when (not (fs/directory? (:resolved d)))]
                       (format "[%-9s] %-12s %s" "CREATE" "dir" (:resolved d)))
@@ -251,7 +264,13 @@
                     (for [b bundles]
                       (format "[%-9s] %-12s %s" "ENSURE" "bun-bundle" (:resolved b)))
                     (for [c cmds]
-                      (format "[%-9s] %-12s %s" "CHECK" "cmd" (:name c))))]
+                      (format "[%-9s] %-12s %s" "CHECK" "cmd" (:name c)))
+                    (for [{:keys [label plist-path plist-content]} jobs
+                          :let [cur (when (fs/exists? plist-path) (slurp plist-path))]
+                          :when (not= cur plist-content)]
+                      (format "[%-9s] %-12s %s" (if cur "RELOAD" "CREATE") "launch-agent" label))
+                    (for [lbl orphan-jobs]
+                      (format "[%-9s] %-12s %s" "UNLOAD" "launch-agent" lbl)))]
     (if (seq lines-out) (str/join "\n" lines-out) "[NO-OP    ] No changes planned.")))
 
 (defn- persist-error! [status-file st event check?]
@@ -281,17 +300,20 @@
                   (swap! logs conj (format "[%-9s] %-12s %s" "PRUNED" "line" p)))))))))))
 
 (defn- apply-convergence!
-  [{:keys [status-file brewfile pkg-fn bun-fn cmd-fn now-fn]} st
-   {:keys [rev profile dirs files lines bundles cmds orphans orphan-lines target-inv target-line-inv brewfile-text]}]
+  [{:keys [status-file brewfile pkg-fn bun-fn cmd-fn launchctl-fn expand-fn now-fn]} st
+   {:keys [rev profile dirs files lines bundles cmds jobs orphans orphan-lines orphan-jobs
+           target-inv target-line-inv target-job-inv brewfile-text]}]
   (let [paths        (concat (map :resolved files) orphans)
         plan         (core/plan-file-actions files orphans (snapshot-files paths))
         cur-st       (atom st)
         writes       (atom 0)
         pruned       (atom [])
         pruned-lines (atom [])
+        pruned-jobs  (atom [])
         pkg-ran      (atom false)
         bun-ran      (atom 0)
         cmd-ran      (atom 0)
+        jobs-ran     (atom 0)
         logs         (atom [])]
     (try
       ;; 1. Managed directories + POSIX permissions
@@ -348,22 +370,48 @@
           (when (:applied? cr)
             (swap! cmd-ran inc)
             (swap! logs conj (format "[%-9s] %-12s %s" "APPLIED" "cmd" (:name c))))))
+      ;; 8. Unprivileged declarative LaunchAgents (render plist, reload only if changed or unloaded)
+      (doseq [{:keys [label plist-path plist-content resolved-stdout resolved-stderr]} jobs]
+        (when resolved-stdout (fs/create-dirs (fs/parent resolved-stdout)))
+        (when resolved-stderr (fs/create-dirs (fs/parent resolved-stderr)))
+        (let [changed? (write-if-changed! plist-path plist-content)
+              loaded?  (boolean (launchctl-fn :loaded? label plist-path))]
+          (when changed? (swap! writes inc))
+          (when (or changed? (not loaded?))
+            (when loaded?
+              (launchctl-fn :bootout label plist-path))
+            (let [lr (launchctl-fn :bootstrap label plist-path)]
+              (when-not (:ok? lr)
+                (throw (ex-info (str "launch-agent '" label "' bootstrap failed: " (:error lr)) lr)))
+              (swap! jobs-ran inc)
+              (swap! logs conj (format "[%-9s] %-12s %s" (if loaded? "RELOADED" "APPLIED") "launch-agent" label))))))
+      ;; 9. Orphan LaunchAgent unload & plist deletion (never touches unmanaged user jobs)
+      (doseq [lbl orphan-jobs]
+        (let [p (expand-fn (str "~/Library/LaunchAgents/" lbl ".plist"))]
+          (launchctl-fn :bootout lbl p)
+          (when (fs/exists? p)
+            (fs/delete p))
+          (swap! pruned-jobs conj lbl)
+          (swap! logs conj (format "[%-9s] %-12s %s" "PRUNED" "launch-agent" lbl))))
       (let [final-st (core/evolve @cur-st {:type :reconciled :rev rev :profile profile
                                            :inventory target-inv :line-inventory target-line-inv
+                                           :job-inventory target-job-inv
                                            :now (now-fn)})]
         (write-status! status-file final-st)
         {:exit 0 :outcome :reconciled :status final-st :writes @writes :pruned @pruned
-         :pruned-lines @pruned-lines :packages-installed? @pkg-ran :bundles-installed @bun-ran
-         :cmds-applied @cmd-ran :brewfile brewfile-text :plan plan
+         :pruned-lines @pruned-lines :pruned-jobs @pruned-jobs :packages-installed? @pkg-ran
+         :bundles-installed @bun-ran :cmds-applied @cmd-ran :jobs-applied @jobs-ran
+         :brewfile brewfile-text :plan plan
          :output (if (seq @logs) (str/join "\n" @logs) (format "[OK       ] Reconciled revision %s (0 changes)" rev))})
       (catch Exception e
         (let [err (or (.getMessage e) (str e))
               fst (core/evolve @cur-st {:type :failed :rev rev :inventory (:inventory @cur-st)
                                         :line-inventory (:line-inventory @cur-st)
+                                        :job-inventory (:job-inventory @cur-st)
                                         :now (now-fn) :error err})]
           (write-status! status-file fst)
           {:exit 1 :outcome :failed :status fst :writes @writes :pruned @pruned
-           :pruned-lines @pruned-lines :plan plan
+           :pruned-lines @pruned-lines :pruned-jobs @pruned-jobs :plan plan
            :output (str "[ERROR    ] " err)})))))
 
 (defn op-read!

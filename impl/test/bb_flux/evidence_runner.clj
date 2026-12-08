@@ -14,6 +14,7 @@
             [bb-flux.bootstrap-fleet-test]
             [bb-flux.convergers-and-manual-push-test]
             [bb-flux.world-harness-test]
+            [bb-flux.scheduled-user-jobs-test]
             [bb-flux.adversarial-probes-test])
   (:import [java.time Instant]))
 
@@ -22,6 +23,7 @@
    'bb-flux.bootstrap-fleet-test
    'bb-flux.convergers-and-manual-push-test
    'bb-flux.world-harness-test
+   'bb-flux.scheduled-user-jobs-test
    'bb-flux.adversarial-probes-test])
 
 (defn- git-info [repo-root]
