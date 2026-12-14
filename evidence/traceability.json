@@ -1,35 +1,35 @@
 {
   "schema_version": "bb-flux-traceability/1.0",
-  "generated_at": "2026-12-14T20:57:04.920719938Z",
+  "generated_at": "2026-12-14T21:10:42.118999631Z",
   "runtime": {
     "tool": "babashka",
     "version": "1.13.231"
   },
   "git": {
-    "sha": "965cc3ac631507e062dd0797d2430d5ac7b38371",
-    "short-sha": "965cc3a",
+    "sha": "793fd458c3bd6b981bb2e9fb7b2d7fd0da4281c9",
+    "short-sha": "793fd45",
     "dirty?": false
   },
   "summary": {
     "raw_sources": 9,
     "raw_cited": 9,
-    "spec_scenarios": 60,
-    "spec_verified": 60,
+    "spec_scenarios": 66,
+    "spec_verified": 66,
     "ots_items": 9,
     "ots_risks": 11,
     "ots_risks_controls_verified": 11,
     "adversarial_probes": 18,
     "adversarial_probes_passed": 18,
-    "allure_results_validated": 71,
-    "tests_run": 71,
-    "assertions_passed": 566,
+    "allure_results_validated": 74,
+    "tests_run": 74,
+    "assertions_passed": 610,
     "failures": 0,
     "errors": 0,
     "real_catalog_ok": true,
     "gate_passed": true
   },
   "allure": {
-    "results_count": 71,
+    "results_count": 74,
     "schema_profile": "loyly/allure-lifecycle-result + scope-impact/rdm",
     "has_executor": true,
     "has_environment": true
@@ -109,7 +109,8 @@
         "docs/wiki/requirements.md",
         "docs/plan/01-reconciliation-core/decisions.md",
         "docs/plan/01-reconciliation-core/plan.md",
-        "docs/plan/02-bootstrap-enrollment-and-fleet/plan.md"
+        "docs/plan/02-bootstrap-enrollment-and-fleet/plan.md",
+        "docs/plan/06-dropin-units-and-multi-os/plan.md"
       ]
     },
     {
@@ -150,7 +151,7 @@
           "pass": 8,
           "fail": 0,
           "error": 0,
-          "duration_ms": 130.79,
+          "duration_ms": 145.77,
           "verdict": "pass"
         }
       ],
@@ -169,7 +170,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 277.66,
+          "duration_ms": 295.69,
           "verdict": "pass"
         }
       ],
@@ -188,7 +189,7 @@
           "pass": 3,
           "fail": 0,
           "error": 0,
-          "duration_ms": 361.41,
+          "duration_ms": 349.08,
           "verdict": "pass"
         }
       ],
@@ -207,7 +208,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 349.49,
+          "duration_ms": 348.54,
           "verdict": "pass"
         }
       ],
@@ -226,7 +227,7 @@
           "pass": 3,
           "fail": 0,
           "error": 0,
-          "duration_ms": 347.85,
+          "duration_ms": 348.28,
           "verdict": "pass"
         }
       ],
@@ -245,7 +246,7 @@
           "pass": 5,
           "fail": 0,
           "error": 0,
-          "duration_ms": 425.31,
+          "duration_ms": 432.2,
           "verdict": "pass"
         }
       ],
@@ -264,7 +265,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 450.72,
+          "duration_ms": 467.68,
           "verdict": "pass"
         }
       ],
@@ -283,7 +284,7 @@
           "pass": 3,
           "fail": 0,
           "error": 0,
-          "duration_ms": 259.83,
+          "duration_ms": 277.72,
           "verdict": "pass"
         }
       ],
@@ -302,7 +303,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 275.95,
+          "duration_ms": 297.87,
           "verdict": "pass"
         }
       ],
@@ -321,7 +322,7 @@
           "pass": 3,
           "fail": 0,
           "error": 0,
-          "duration_ms": 270.77,
+          "duration_ms": 267.57,
           "verdict": "pass"
         }
       ],
@@ -340,7 +341,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 329.5,
+          "duration_ms": 339.55,
           "verdict": "pass"
         }
       ],
@@ -359,7 +360,7 @@
           "pass": 8,
           "fail": 0,
           "error": 0,
-          "duration_ms": 528.43,
+          "duration_ms": 535.26,
           "verdict": "pass"
         }
       ],
@@ -378,7 +379,7 @@
           "pass": 5,
           "fail": 0,
           "error": 0,
-          "duration_ms": 399.15,
+          "duration_ms": 434.0,
           "verdict": "pass"
         }
       ],
@@ -397,7 +398,7 @@
           "pass": 10,
           "fail": 0,
           "error": 0,
-          "duration_ms": 398.48,
+          "duration_ms": 433.46,
           "verdict": "pass"
         }
       ],
@@ -416,7 +417,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 0.09,
+          "duration_ms": 0.08,
           "verdict": "pass"
         }
       ],
@@ -435,7 +436,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 130.36,
+          "duration_ms": 138.52,
           "verdict": "pass"
         }
       ],
@@ -454,7 +455,7 @@
           "pass": 8,
           "fail": 0,
           "error": 0,
-          "duration_ms": 561.14,
+          "duration_ms": 576.41,
           "verdict": "pass"
         }
       ],
@@ -473,7 +474,7 @@
           "pass": 5,
           "fail": 0,
           "error": 0,
-          "duration_ms": 541.97,
+          "duration_ms": 549.52,
           "verdict": "pass"
         }
       ],
@@ -492,7 +493,7 @@
           "pass": 23,
           "fail": 0,
           "error": 0,
-          "duration_ms": 138.04,
+          "duration_ms": 146.02,
           "verdict": "pass"
         }
       ],
@@ -511,7 +512,7 @@
           "pass": 23,
           "fail": 0,
           "error": 0,
-          "duration_ms": 138.04,
+          "duration_ms": 146.02,
           "verdict": "pass"
         }
       ],
@@ -530,7 +531,7 @@
           "pass": 5,
           "fail": 0,
           "error": 0,
-          "duration_ms": 406.89,
+          "duration_ms": 406.26,
           "verdict": "pass"
         }
       ],
@@ -549,7 +550,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 401.76,
+          "duration_ms": 421.85,
           "verdict": "pass"
         }
       ],
@@ -568,7 +569,7 @@
           "pass": 7,
           "fail": 0,
           "error": 0,
-          "duration_ms": 359.03,
+          "duration_ms": 379.83,
           "verdict": "pass"
         }
       ],
@@ -587,7 +588,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 284.11,
+          "duration_ms": 284.43,
           "verdict": "pass"
         }
       ],
@@ -606,7 +607,7 @@
           "pass": 7,
           "fail": 0,
           "error": 0,
-          "duration_ms": 359.03,
+          "duration_ms": 379.83,
           "verdict": "pass"
         }
       ],
@@ -625,7 +626,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 405.36,
+          "duration_ms": 422.05,
           "verdict": "pass"
         }
       ],
@@ -644,7 +645,7 @@
           "pass": 8,
           "fail": 0,
           "error": 0,
-          "duration_ms": 320.95,
+          "duration_ms": 374.0,
           "verdict": "pass"
         }
       ],
@@ -663,7 +664,7 @@
           "pass": 8,
           "fail": 0,
           "error": 0,
-          "duration_ms": 327.12,
+          "duration_ms": 347.36,
           "verdict": "pass"
         }
       ],
@@ -682,7 +683,7 @@
           "pass": 13,
           "fail": 0,
           "error": 0,
-          "duration_ms": 275.0,
+          "duration_ms": 304.31,
           "verdict": "pass"
         }
       ],
@@ -701,7 +702,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 3.17,
+          "duration_ms": 2.73,
           "verdict": "pass"
         }
       ],
@@ -720,7 +721,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 1.43,
+          "duration_ms": 1.58,
           "verdict": "pass"
         }
       ],
@@ -739,7 +740,7 @@
           "pass": 12,
           "fail": 0,
           "error": 0,
-          "duration_ms": 134.34,
+          "duration_ms": 141.55,
           "verdict": "pass"
         }
       ],
@@ -758,7 +759,7 @@
           "pass": 2,
           "fail": 0,
           "error": 0,
-          "duration_ms": 2.83,
+          "duration_ms": 2.94,
           "verdict": "pass"
         }
       ],
@@ -777,7 +778,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 114.18,
+          "duration_ms": 129.34,
           "verdict": "pass"
         }
       ],
@@ -796,7 +797,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 63.66,
+          "duration_ms": 72.72,
           "verdict": "pass"
         }
       ],
@@ -815,7 +816,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 51.28,
+          "duration_ms": 57.25,
           "verdict": "pass"
         }
       ],
@@ -834,7 +835,7 @@
           "pass": 9,
           "fail": 0,
           "error": 0,
-          "duration_ms": 43.42,
+          "duration_ms": 52.98,
           "verdict": "pass"
         }
       ],
@@ -853,7 +854,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 3.11,
+          "duration_ms": 3.24,
           "verdict": "pass"
         }
       ],
@@ -872,7 +873,7 @@
           "pass": 10,
           "fail": 0,
           "error": 0,
-          "duration_ms": 2.95,
+          "duration_ms": 3.18,
           "verdict": "pass"
         }
       ],
@@ -891,7 +892,7 @@
           "pass": 17,
           "fail": 0,
           "error": 0,
-          "duration_ms": 6.09,
+          "duration_ms": 6.5,
           "verdict": "pass"
         }
       ],
@@ -910,7 +911,7 @@
           "pass": 11,
           "fail": 0,
           "error": 0,
-          "duration_ms": 2.38,
+          "duration_ms": 2.27,
           "verdict": "pass"
         }
       ],
@@ -929,7 +930,7 @@
           "pass": 11,
           "fail": 0,
           "error": 0,
-          "duration_ms": 2.3,
+          "duration_ms": 2.84,
           "verdict": "pass"
         }
       ],
@@ -948,7 +949,7 @@
           "pass": 9,
           "fail": 0,
           "error": 0,
-          "duration_ms": 384.72,
+          "duration_ms": 373.06,
           "verdict": "pass"
         }
       ],
@@ -967,7 +968,7 @@
           "pass": 9,
           "fail": 0,
           "error": 0,
-          "duration_ms": 228.17,
+          "duration_ms": 225.66,
           "verdict": "pass"
         }
       ],
@@ -986,7 +987,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1005,7 +1006,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1024,7 +1025,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1043,7 +1044,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1062,7 +1063,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1081,7 +1082,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1100,7 +1101,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1119,7 +1120,7 @@
           "pass": 25,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41150.24,
+          "duration_ms": 42363.93,
           "verdict": "pass"
         }
       ],
@@ -1138,7 +1139,7 @@
           "pass": 2,
           "fail": 0,
           "error": 0,
-          "duration_ms": 41336.82,
+          "duration_ms": 42331.15,
           "verdict": "pass"
         }
       ],
@@ -1157,7 +1158,7 @@
           "pass": 4,
           "fail": 0,
           "error": 0,
-          "duration_ms": 67373.02,
+          "duration_ms": 66099.0,
           "verdict": "pass"
         }
       ],
@@ -1176,7 +1177,7 @@
           "pass": 11,
           "fail": 0,
           "error": 0,
-          "duration_ms": 634.89,
+          "duration_ms": 630.82,
           "verdict": "pass"
         }
       ],
@@ -1195,7 +1196,7 @@
           "pass": 5,
           "fail": 0,
           "error": 0,
-          "duration_ms": 370.94,
+          "duration_ms": 374.78,
           "verdict": "pass"
         }
       ],
@@ -1214,7 +1215,7 @@
           "pass": 6,
           "fail": 0,
           "error": 0,
-          "duration_ms": 687.71,
+          "duration_ms": 698.9,
           "verdict": "pass"
         }
       ],
@@ -1233,7 +1234,7 @@
           "pass": 7,
           "fail": 0,
           "error": 0,
-          "duration_ms": 378.06,
+          "duration_ms": 381.16,
           "verdict": "pass"
         }
       ],
@@ -1252,7 +1253,7 @@
           "pass": 11,
           "fail": 0,
           "error": 0,
-          "duration_ms": 5.06,
+          "duration_ms": 4.97,
           "verdict": "pass"
         }
       ],
@@ -1271,7 +1272,121 @@
           "pass": 11,
           "fail": 0,
           "error": 0,
-          "duration_ms": 367.08,
+          "duration_ms": 374.37,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-06-001",
+      "slice": "06-dropin-units-and-multi-os",
+      "title": "Ordered drop-in pull units evaluate tri-state readiness checks, apply only drifted units, and prune on profile switch",
+      "spec_file": "docs/plan/06-dropin-units-and-multi-os/spec.feature",
+      "line": 10,
+      "tests": [
+        {
+          "ns": "bb-flux.ubuntu-units-test",
+          "test": "t-06-001-dropin-pull-unit-tri-state-and-profile-prune",
+          "pass": 16,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 100.34,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-06-002",
+      "slice": "06-dropin-units-and-multi-os",
+      "title": "Pull pre-flight refuses unsafe unit names, repository-escaping symlinks, and elevation requests while push batches pending units",
+      "spec_file": "docs/plan/06-dropin-units-and-multi-os/spec.feature",
+      "line": 19,
+      "tests": [
+        {
+          "ns": "bb-flux.ubuntu-units-test",
+          "test": "t-06-002-dropin-pull-preflight-guards-and-batched-push",
+          "pass": 15,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 6.17,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-06-003",
+      "slice": "06-dropin-units-and-multi-os",
+      "title": "Multi-OS machine enrollment writes native user-scope scheduler definitions idempotently without elevation",
+      "spec_file": "docs/plan/06-dropin-units-and-multi-os/spec.feature",
+      "line": 29,
+      "tests": [
+        {
+          "ns": "bb-flux.ubuntu-units-test",
+          "test": "ubuntu-systemd-user-enroll-renders-and-repeats-idempotently",
+          "pass": 18,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 3.17,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-06-004",
+      "slice": "06-dropin-units-and-multi-os",
+      "title": "Hardware-gated biometric push unit skips when hardware is absent and converges with suite fallback, sleep hooks, and auth policy when present",
+      "spec_file": "docs/plan/06-dropin-units-and-multi-os/spec.feature",
+      "line": 38,
+      "tests": [
+        {
+          "ns": "bb-flux.ubuntu-units-test",
+          "test": "ubuntu-t480-fingerprint-push-unit-lifecycle",
+          "pass": 22,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 414.94,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-06-005",
+      "slice": "06-dropin-units-and-multi-os",
+      "title": "Elevated desktop application push unit converges special permission bits, launcher metadata, icon, and link idempotently",
+      "spec_file": "docs/plan/06-dropin-units-and-multi-os/spec.feature",
+      "line": 45,
+      "tests": [
+        {
+          "ns": "bb-flux.ubuntu-units-test",
+          "test": "ubuntu-antigravity-push-unit-lifecycle",
+          "pass": 16,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 580.7,
+          "verdict": "pass"
+        }
+      ],
+      "verified": true
+    },
+    {
+      "item": "item-06-006",
+      "slice": "06-dropin-units-and-multi-os",
+      "title": "Cross-host verification preserves canonical temp paths, special-bit permission fidelity, and portable service discovery",
+      "spec_file": "docs/plan/06-dropin-units-and-multi-os/spec.feature",
+      "line": 55,
+      "tests": [
+        {
+          "ns": "bb-flux.ubuntu-units-test",
+          "test": "t-06-006-cross-host-verification-invariants",
+          "pass": 8,
+          "fail": 0,
+          "error": 0,
+          "duration_ms": 712.52,
           "verdict": "pass"
         }
       ],
@@ -1551,7 +1666,7 @@
       "title": "Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push)",
       "test": "probe-01-blackbox-cli-subprocess-lifecycle",
       "assertions": 21,
-      "duration_ms": 1335.14,
+      "duration_ms": 1365.81,
       "verdict": "pass"
     },
     {
@@ -1559,7 +1674,7 @@
       "title": "8-way concurrent OS subprocess storm on machine advisory lock",
       "test": "probe-02-multiprocess-concurrency-storm",
       "assertions": 4,
-      "duration_ms": 1047.75,
+      "duration_ms": 732.4,
       "verdict": "pass"
     },
     {
@@ -1567,7 +1682,7 @@
       "title": "Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal",
       "test": "probe-03-symlink-and-traversal-escape-arsenal",
       "assertions": 11,
-      "duration_ms": 5.87,
+      "duration_ms": 5.46,
       "verdict": "pass"
     },
     {
@@ -1575,7 +1690,7 @@
       "title": "Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes",
       "test": "probe-04-elevation-evasion-probes",
       "assertions": 18,
-      "duration_ms": 8.84,
+      "duration_ms": 7.39,
       "verdict": "pass"
     },
     {
@@ -1583,7 +1698,7 @@
       "title": "Brewfile Ruby DSL & option-injection package name probes",
       "test": "probe-05-brewfile-injection-probes",
       "assertions": 14,
-      "duration_ms": 0.31,
+      "duration_ms": 0.36,
       "verdict": "pass"
     },
     {
@@ -1591,7 +1706,7 @@
       "title": "Template variable edge cases (regex chars $1/\\, non-recursive expansion, corrupt vars.edn)",
       "test": "probe-06-template-variable-edge-cases",
       "assertions": 4,
-      "duration_ms": 4.72,
+      "duration_ms": 4.18,
       "verdict": "pass"
     },
     {
@@ -1599,7 +1714,7 @@
       "title": "Real state.edn + units/pull.d/ full convergence, double-apply idempotency & 3-way drift repair",
       "test": "probe-07-real-state-edn-convergence-idempotency-and-drift",
       "assertions": 18,
-      "duration_ms": 547.61,
+      "duration_ms": 550.59,
       "verdict": "pass"
     },
     {
@@ -1607,7 +1722,7 @@
       "title": "Line splicer adversarial edge cases (no trailing NL, CRLF, duplicate path guard)",
       "test": "probe-08-line-splicer-edge-cases",
       "assertions": 3,
-      "duration_ms": 44.42,
+      "duration_ms": 46.41,
       "verdict": "pass"
     },
     {
@@ -1615,7 +1730,7 @@
       "title": "Mid-apply unit failure journaling & clean retry recovery",
       "test": "probe-09-mid-apply-failure-journaling-and-recovery",
       "assertions": 7,
-      "duration_ms": 4.67,
+      "duration_ms": 4.23,
       "verdict": "pass"
     },
     {
@@ -1623,7 +1738,7 @@
       "title": "Git force-push / non-fast-forward rejection in both check and reconcile",
       "test": "probe-10-git-force-push-rejection",
       "assertions": 6,
-      "duration_ms": 448.34,
+      "duration_ms": 467.24,
       "verdict": "pass"
     },
     {
@@ -1631,7 +1746,7 @@
       "title": "Read-only 0444 managed file update & directory obstacle resilience",
       "test": "probe-11-readonly-and-directory-obstacle-resilience",
       "assertions": 4,
-      "duration_ms": 5.88,
+      "duration_ms": 6.16,
       "verdict": "pass"
     },
     {
@@ -1639,7 +1754,7 @@
       "title": "Real 40-bun-global.sh unit SHA-256 stamp idempotency & manifest invalidation probe",
       "test": "probe-12-real-bun-converge-stamp-idempotency",
       "assertions": 8,
-      "duration_ms": 101.21,
+      "duration_ms": 97.52,
       "verdict": "pass"
     },
     {
@@ -1647,7 +1762,7 @@
       "title": "Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion",
       "test": "probe-13-ssh-option-injection-and-wrapper-evasion",
       "assertions": 17,
-      "duration_ms": 6.09,
+      "duration_ms": 6.5,
       "verdict": "pass"
     },
     {
@@ -1655,7 +1770,7 @@
       "title": "Single-session batched sudo push (1 sudo -v prompt for N pending units, 0 when converged)",
       "test": "probe-14-single-session-batched-sudo-push",
       "assertions": 11,
-      "duration_ms": 2.38,
+      "duration_ms": 2.27,
       "verdict": "pass"
     },
     {
@@ -1663,7 +1778,7 @@
       "title": "Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard",
       "test": "probe-15-sync-vars-secure-copy-and-host-safety",
       "assertions": 11,
-      "duration_ms": 2.3,
+      "duration_ms": 2.84,
       "verdict": "pass"
     },
     {
@@ -1671,7 +1786,7 @@
       "title": "1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard)",
       "test": "probe-16-onepassword-op-vars-harness",
       "assertions": 9,
-      "duration_ms": 384.72,
+      "duration_ms": 373.06,
       "verdict": "pass"
     },
     {
@@ -1679,7 +1794,7 @@
       "title": "1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks)",
       "test": "probe-17-onepassword-sudo-stdin-push-harness",
       "assertions": 9,
-      "duration_ms": 228.17,
+      "duration_ms": 225.66,
       "verdict": "pass"
     },
     {
@@ -1687,7 +1802,7 @@
       "title": "Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo)",
       "test": "probe-18-build-the-world-2mac-integration",
       "assertions": 2,
-      "duration_ms": 41739.85,
+      "duration_ms": 42320.64,
       "verdict": "pass"
     }
   ]

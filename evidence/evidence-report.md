@@ -7,15 +7,15 @@
 
 | Dimension | Measured Evidence |
 |---|---|
-| **Generated At (UTC)** | `2026-12-14T20:57:04.920719938Z` |
-| **Git Commit** | `965cc3a` (`965cc3ac631507e062dd0797d2430d5ac7b38371`) (clean) |
+| **Generated At (UTC)** | `2026-12-14T21:10:42.118999631Z` |
+| **Git Commit** | `793fd45` (`793fd458c3bd6b981bb2e9fb7b2d7fd0da4281c9`) (clean) |
 | **Runtime** | `babashka v1.13.231` |
 | **Raw Evidence Grounded** | **9 / 9** SHA-256 verified & cited |
-| **Spec Scenarios Verified** | **60 / 60** (`100%` stamped `@item-NN-NNN` -> passing test) |
+| **Spec Scenarios Verified** | **66 / 66** (`100%` stamped `@item-NN-NNN` -> passing test) |
 | **OTS Risk Controls Verified** | **11 / 11** risks across `9` OTS items |
 | **Adversarial & CLI Probes** | **18 / 18** passing (`PROBE-01`..`PROBE-18`) |
-| **Allure Results Validated** | **71** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
-| **Total Tests & Assertions** | **71** tests, **566** assertions, **0** failures, **0** errors |
+| **Allure Results Validated** | **74** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
+| **Total Tests & Assertions** | **74** tests, **610** assertions, **0** failures, **0** errors |
 | **Real `state.edn` Verification** | `ok=True` (`11` pull resources, `5` manual push steps, placeholder refusal=`True`) |
 
 ## 1. Immutable Raw Evidence (`raw/` -> SHA-256 -> Citations)
@@ -27,7 +27,7 @@
 | `raw/interviews/2026-12-06-owner-privilege-boundary.md` | `d6273069b4db8c4b…` | `docs/wiki/index.md`, `docs/wiki/problem-statements-and-tensions.md`, `docs/wiki/reconciliation-and-state.md`, `docs/wiki/requirements.md`, `docs/plan/01-reconciliation-core/decisions.md`, `docs/plan/01-reconciliation-core/plan.md`, `docs/plan/02-bootstrap-enrollment-and-fleet/plan.md` |
 | `raw/interviews/2026-12-07-owner-scheduled-user-jobs.md` | `b373d6ab42b0efcd…` | `docs/wiki/requirements.md`, `docs/plan/05-scheduled-user-jobs/decisions.md`, `docs/plan/05-scheduled-user-jobs/plan.md` |
 | `raw/interviews/2026-12-07-owner-world-harness.md` | `aa9ee4918454abcc…` | `docs/wiki/requirements.md`, `docs/plan/04-world-harness/decisions.md`, `docs/plan/04-world-harness/plan.md` |
-| `raw/sources/2026-12-06-initial-reconciler-notes.md` | `03e3d539d1b3a785…` | `docs/wiki/fleet-and-profiles.md`, `docs/wiki/index.md`, `docs/wiki/problem-statements-and-tensions.md`, `docs/wiki/reconciliation-and-state.md`, `docs/wiki/requirements.md`, `docs/plan/01-reconciliation-core/decisions.md`, `docs/plan/01-reconciliation-core/plan.md`, `docs/plan/02-bootstrap-enrollment-and-fleet/plan.md` |
+| `raw/sources/2026-12-06-initial-reconciler-notes.md` | `03e3d539d1b3a785…` | `docs/wiki/fleet-and-profiles.md`, `docs/wiki/index.md`, `docs/wiki/problem-statements-and-tensions.md`, `docs/wiki/reconciliation-and-state.md`, `docs/wiki/requirements.md`, `docs/plan/01-reconciliation-core/decisions.md`, `docs/plan/01-reconciliation-core/plan.md`, `docs/plan/02-bootstrap-enrollment-and-fleet/plan.md`, `docs/plan/06-dropin-units-and-multi-os/plan.md` |
 | `raw/sources/2026-12-06-owner-brewfile.md` | `0e807dacab1e8cf1…` | `docs/plan/03-convergers-vars-and-manual-push/plan.md` |
 | `raw/sources/2026-12-06-owner-full-setup-edn.md` | `d1211d31d459ebfb…` | `docs/wiki/requirements.md`, `docs/plan/03-convergers-vars-and-manual-push/decisions.md`, `docs/plan/03-convergers-vars-and-manual-push/plan.md` |
 | `raw/sources/2026-12-06-owner-global-cli-tools.md` | `ce85e58fc48d2ae5…` | `docs/plan/03-convergers-vars-and-manual-push/plan.md` |
@@ -96,6 +96,12 @@
 | `@item-05-004` | `05-scheduled-user-jobs` | Removing a declared job or switching profiles unloads and deletes only managed jobs | `t-05-004-removing-job-or-switching-profile-unloads-and-prunes-only-managed` | 7 | **PASS** |
 | `@item-05-005` | `05-scheduled-user-jobs` | Unsafe job labels, invalid schedules, home-escaping paths, and elevated commands are refused pre-flight | `t-05-005-preflight-refuses-unsafe-labels-schedules-paths-and-elevation` | 11 | **PASS** |
 | `@item-05-006` | `05-scheduled-user-jobs` | Check mode previews planned job creation, reload, and orphan unload without mutating state | `t-05-006-check-mode-previews-create-reload-and-unload-without-mutating` | 11 | **PASS** |
+| `@item-06-001` | `06-dropin-units-and-multi-os` | Ordered drop-in pull units evaluate tri-state readiness checks, apply only drifted units, and prune on profile switch | `t-06-001-dropin-pull-unit-tri-state-and-profile-prune` | 16 | **PASS** |
+| `@item-06-002` | `06-dropin-units-and-multi-os` | Pull pre-flight refuses unsafe unit names, repository-escaping symlinks, and elevation requests while push batches pending units | `t-06-002-dropin-pull-preflight-guards-and-batched-push` | 15 | **PASS** |
+| `@item-06-003` | `06-dropin-units-and-multi-os` | Multi-OS machine enrollment writes native user-scope scheduler definitions idempotently without elevation | `ubuntu-systemd-user-enroll-renders-and-repeats-idempotently` | 18 | **PASS** |
+| `@item-06-004` | `06-dropin-units-and-multi-os` | Hardware-gated biometric push unit skips when hardware is absent and converges with suite fallback, sleep hooks, and auth policy when present | `ubuntu-t480-fingerprint-push-unit-lifecycle` | 22 | **PASS** |
+| `@item-06-005` | `06-dropin-units-and-multi-os` | Elevated desktop application push unit converges special permission bits, launcher metadata, icon, and link idempotently | `ubuntu-antigravity-push-unit-lifecycle` | 16 | **PASS** |
+| `@item-06-006` | `06-dropin-units-and-multi-os` | Cross-host verification preserves canonical temp paths, special-bit permission fidelity, and portable service discovery | `t-06-006-cross-host-verification-invariants` | 8 | **PASS** |
 
 ## 3. OTS Risk -> Controlling Spec -> Live Test Evidence
 
@@ -117,21 +123,21 @@
 
 | Probe | Scope | Assertions | Duration (ms) | Verdict |
 |---|---|---:|---:|---|
-| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 21 | 1335.1 | **PASS** |
-| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 1047.8 | **PASS** |
-| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 11 | 5.9 | **PASS** |
-| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 18 | 8.8 | **PASS** |
-| `PROBE-05` | Brewfile Ruby DSL & option-injection package name probes | 14 | 0.3 | **PASS** |
-| `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 4.7 | **PASS** |
-| `PROBE-07` | Real state.edn + units/pull.d/ full convergence, double-apply idempotency & 3-way drift repair | 18 | 547.6 | **PASS** |
-| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, duplicate path guard) | 3 | 44.4 | **PASS** |
-| `PROBE-09` | Mid-apply unit failure journaling & clean retry recovery | 7 | 4.7 | **PASS** |
-| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 448.3 | **PASS** |
-| `PROBE-11` | Read-only 0444 managed file update & directory obstacle resilience | 4 | 5.9 | **PASS** |
-| `PROBE-12` | Real 40-bun-global.sh unit SHA-256 stamp idempotency & manifest invalidation probe | 8 | 101.2 | **PASS** |
-| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 6.1 | **PASS** |
-| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending units, 0 when converged) | 11 | 2.4 | **PASS** |
-| `PROBE-15` | Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard | 11 | 2.3 | **PASS** |
-| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 384.7 | **PASS** |
-| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 228.2 | **PASS** |
-| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 41739.8 | **PASS** |
+| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 21 | 1365.8 | **PASS** |
+| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 732.4 | **PASS** |
+| `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 11 | 5.5 | **PASS** |
+| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 18 | 7.4 | **PASS** |
+| `PROBE-05` | Brewfile Ruby DSL & option-injection package name probes | 14 | 0.4 | **PASS** |
+| `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 4.2 | **PASS** |
+| `PROBE-07` | Real state.edn + units/pull.d/ full convergence, double-apply idempotency & 3-way drift repair | 18 | 550.6 | **PASS** |
+| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, duplicate path guard) | 3 | 46.4 | **PASS** |
+| `PROBE-09` | Mid-apply unit failure journaling & clean retry recovery | 7 | 4.2 | **PASS** |
+| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 467.2 | **PASS** |
+| `PROBE-11` | Read-only 0444 managed file update & directory obstacle resilience | 4 | 6.2 | **PASS** |
+| `PROBE-12` | Real 40-bun-global.sh unit SHA-256 stamp idempotency & manifest invalidation probe | 8 | 97.5 | **PASS** |
+| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 6.5 | **PASS** |
+| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending units, 0 when converged) | 11 | 2.3 | **PASS** |
+| `PROBE-15` | Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard | 11 | 2.8 | **PASS** |
+| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 373.1 | **PASS** |
+| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 225.7 | **PASS** |
+| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 42320.6 | **PASS** |
