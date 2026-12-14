@@ -7,15 +7,15 @@
 
 | Dimension | Measured Evidence |
 |---|---|
-| **Generated At (UTC)** | `2026-12-14T20:14:04.956184223Z` |
-| **Git Commit** | `6fa2668` (`6fa2668d9ab32f926a9e9b2b273bf4bbaf7bf289`) (clean) |
+| **Generated At (UTC)** | `2026-12-14T20:57:04.920719938Z` |
+| **Git Commit** | `965cc3a` (`965cc3ac631507e062dd0797d2430d5ac7b38371`) (clean) |
 | **Runtime** | `babashka v1.13.231` |
 | **Raw Evidence Grounded** | **9 / 9** SHA-256 verified & cited |
 | **Spec Scenarios Verified** | **60 / 60** (`100%` stamped `@item-NN-NNN` -> passing test) |
 | **OTS Risk Controls Verified** | **11 / 11** risks across `9` OTS items |
 | **Adversarial & CLI Probes** | **18 / 18** passing (`PROBE-01`..`PROBE-18`) |
 | **Allure Results Validated** | **71** `*-result.json` + `executor.json` + `environment.properties` (`loyly/allure-lifecycle-result + scope-impact/rdm`) |
-| **Total Tests & Assertions** | **71** tests, **559** assertions, **0** failures, **0** errors |
+| **Total Tests & Assertions** | **71** tests, **566** assertions, **0** failures, **0** errors |
 | **Real `state.edn` Verification** | `ok=True` (`11` pull resources, `5` manual push steps, placeholder refusal=`True`) |
 
 ## 1. Immutable Raw Evidence (`raw/` -> SHA-256 -> Citations)
@@ -117,21 +117,21 @@
 
 | Probe | Scope | Assertions | Duration (ms) | Verdict |
 |---|---|---:|---:|---|
-| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 21 | 1502.1 | **PASS** |
-| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 687.4 | **PASS** |
+| `PROBE-01` | Black-box CLI subprocess full lifecycle (enroll/status/check/reconcile/suspend/resume/manual/push) | 21 | 1335.1 | **PASS** |
+| `PROBE-02` | 8-way concurrent OS subprocess storm on machine advisory lock | 4 | 1047.8 | **PASS** |
 | `PROBE-03` | Symlink parent, symlink leaf, dangling symlink & traversal escape arsenal | 11 | 5.9 | **PASS** |
-| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 18 | 9.5 | **PASS** |
-| `PROBE-05` | Brewfile Ruby DSL & option-injection package name probes | 14 | 0.2 | **PASS** |
+| `PROBE-04` | Q9 elevation & sudo/doas/pkexec/osascript evasion bypass probes | 18 | 8.8 | **PASS** |
+| `PROBE-05` | Brewfile Ruby DSL & option-injection package name probes | 14 | 0.3 | **PASS** |
 | `PROBE-06` | Template variable edge cases (regex chars $1/\, non-recursive expansion, corrupt vars.edn) | 4 | 4.7 | **PASS** |
-| `PROBE-07` | Real state.edn + units/pull.d/ full convergence, double-apply idempotency & 3-way drift repair | 18 | 632.7 | **PASS** |
-| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, duplicate path guard) | 3 | 54.7 | **PASS** |
-| `PROBE-09` | Mid-apply unit failure journaling & clean retry recovery | 7 | 4.6 | **PASS** |
-| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 531.0 | **PASS** |
-| `PROBE-11` | Read-only 0444 managed file update & directory obstacle resilience | 4 | 6.6 | **PASS** |
-| `PROBE-12` | Real 40-bun-global.sh unit SHA-256 stamp idempotency & manifest invalidation probe | 8 | 120.8 | **PASS** |
-| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 6.8 | **PASS** |
-| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending units, 0 when converged) | 11 | 2.5 | **PASS** |
+| `PROBE-07` | Real state.edn + units/pull.d/ full convergence, double-apply idempotency & 3-way drift repair | 18 | 547.6 | **PASS** |
+| `PROBE-08` | Line splicer adversarial edge cases (no trailing NL, CRLF, duplicate path guard) | 3 | 44.4 | **PASS** |
+| `PROBE-09` | Mid-apply unit failure journaling & clean retry recovery | 7 | 4.7 | **PASS** |
+| `PROBE-10` | Git force-push / non-fast-forward rejection in both check and reconcile | 6 | 448.3 | **PASS** |
+| `PROBE-11` | Read-only 0444 managed file update & directory obstacle resilience | 4 | 5.9 | **PASS** |
+| `PROBE-12` | Real 40-bun-global.sh unit SHA-256 stamp idempotency & manifest invalidation probe | 8 | 101.2 | **PASS** |
+| `PROBE-13` | Cycle 03 finding: push --host SSH option injection & env/command/su -c evasion | 17 | 6.1 | **PASS** |
+| `PROBE-14` | Single-session batched sudo push (1 sudo -v prompt for N pending units, 0 when converged) | 11 | 2.4 | **PASS** |
 | `PROBE-15` | Fingerprint/agent-authenticated sync-vars secure copy & SSH option-injection guard | 11 | 2.3 | **PASS** |
-| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 437.8 | **PASS** |
-| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 244.6 | **PASS** |
-| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 46193.0 | **PASS** |
+| `PROBE-16` | 1Password op:// vars resolution harness (argv-only, pull ignores *-sudo-op, injection guard) | 9 | 384.7 | **PASS** |
+| `PROBE-17` | 1Password sudo -S stdin-only push harness (real bb push + fake op & ssh shims, 0 secret leaks) | 9 | 228.2 | **PASS** |
+| `PROBE-18` | Build-the-World 2-Mac external integration harness (Air+Mini+1Password+Brew+Bun+Lima+SSH+sudo) | 2 | 41739.8 | **PASS** |
