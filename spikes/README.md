@@ -37,3 +37,9 @@ Per Löyly Discovery §7 (`loyly/docs/wow/discovery.md`) and owner directives in
   failure and idempotent retry (`D4`), and (3) deterministic per-profile
   `Brewfile` generation with static `Q9` pre-flight refusal of elevated/`.pkg`
   entries.
+- [`portability-and-dropin-units.md`](portability-and-dropin-units.md) —
+  Kairos-inspired `units/{pull.d,push.d}` implementation notes and empirical
+  macOS ARM64 (`jarvis`) + Ubuntu ThinkPad T480 portability findings (BSD `stat`
+  setuid bits, `/private/var/folders` canonicalization, `sftp-server` and
+  Homebrew `bb` discovery, bash 3.2 quoting, and `ppa:ubuntuhandbook1/open-fprintd`
+  `resolute` → `noble` suite fallback).

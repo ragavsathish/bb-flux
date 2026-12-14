@@ -75,6 +75,24 @@ before being frozen into executable `docs/plan/` slices.
   jobs (such as a customizable 30-minute desktop sidebar notification) as
   structured catalog data without hand-writing raw scheduler markup, with
   idempotent reload on edits and automatic unload on removal.
+- **UR-15 — Compose convergence from ordered, privilege-separated drop-in units:**
+  As a fleet operator, I want convergence tasks to live as small, ordered,
+  self-contained drop-in units split strictly between unprivileged pull units
+  and explicit elevated push units, each exposing a uniform tri-state readiness
+  check (`converged`, `drifted`, `not-applicable`) and idempotent apply action,
+  so the core reconciler stays minimal and adding a new tool or machine role
+  never requires adding another hardcoded converger.
+- **UR-16 — Support heterogeneous operating system families and hardware-gated units:**
+  As a fleet operator, I want unprivileged enrollment to generate the native
+  user-scope periodic scheduler for each supported operating system family, and
+  I want hardware-specific elevated push units to self-skip cleanly when the
+  required hardware or operating system family is absent while converging
+  resiliently when present.
+- **UR-17 — Preserve verification invariants across heterogeneous host platforms:**
+  As a fleet operator and verification engineer, I want reconciliation and
+  verification checks to behave deterministically across operating system
+  families — preserving canonical path resolution, special file permission bits,
+  and portable service discovery without false positives or platform lock-in.
 
 ---
 
@@ -108,3 +126,7 @@ before being frozen into executable `docs/plan/` slices.
 | **SR-24** | Declarative user-scope background job records render deterministic scheduler manifests inside user home from structured data with variable expansion, refusing invalid labels, schedules, home-escaping paths, or elevation wrappers pre-flight. | `UR-14`, [`raw/interviews/2026-12-07-owner-scheduled-user-jobs.md`](../../raw/interviews/2026-12-07-owner-scheduled-user-jobs.md) | — |
 | **SR-25** | Converging an unchanged, already-loaded user background job is a strict no-op, while updating its schedule, arguments, or local variables atomically rewrites the manifest and reloads the job once. | `UR-14`, [`raw/interviews/2026-12-07-owner-scheduled-user-jobs.md`](../../raw/interviews/2026-12-07-owner-scheduled-user-jobs.md) | — |
 | **SR-26** | Removing a managed user background job from the catalog or switching profiles automatically unloads it from the user scheduler and deletes its manifest using persisted job inventory without touching unmanaged jobs. | `UR-14`, [`raw/interviews/2026-12-07-owner-scheduled-user-jobs.md`](../../raw/interviews/2026-12-07-owner-scheduled-user-jobs.md) | — |
+| **SR-27** | Ordered drop-in pull units expose a tri-state readiness check (`converged`, `drifted`, `not-applicable`), run apply only on drift, support optional orphan pruning on profile exclusion, and fail pre-flight on unsafe unit identifiers, repository-escaping symlinks, missing declared variables, or any elevation request. | `UR-15`, `UR-08`, [fleet-and-profiles.md](fleet-and-profiles.md) | — |
+| **SR-28** | Unprivileged machine enrollment selects the native user-scope periodic scheduler for the host operating system family, derives every definition path and identifier from the canonical fleet name, activates idempotently when a user scheduler session is present, and performs zero mutations on repeat runs. | `UR-16`, `UR-06`, [fleet-and-profiles.md](fleet-and-profiles.md) | — |
+| **SR-29** | Hardware-gated and privileged desktop/device push units live strictly in the elevated push unit pool, skip cleanly when the target operating system family or required hardware sensor is absent, fall back cleanly when an upstream package repository lacks metadata for a newer release codename, enable sleep/resume service hooks when present, and verify special permission bits (including setuid-class bits) idempotently. | `UR-16`, `UR-12`, [fleet-and-profiles.md](fleet-and-profiles.md) | — |
+| **SR-30** | Cross-host verification and unit checks preserve canonical real-path resolution across symlinked temporary directories, exact special-bit permission inspection across host utilities, and portable discovery of runtime and remote-transfer executables across supported host operating system families. | `UR-17`, `UR-13`, [fleet-and-profiles.md](fleet-and-profiles.md) | — |

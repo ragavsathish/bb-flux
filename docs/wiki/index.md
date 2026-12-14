@@ -41,7 +41,8 @@ operating system it is built.
   [`specs/bootstrap-fleet.allium`](../../specs/bootstrap-fleet.allium),
   [`specs/convergers-and-manual-push.allium`](../../specs/convergers-and-manual-push.allium),
   [`specs/world-harness.allium`](../../specs/world-harness.allium),
-  [`specs/scheduled-user-jobs.allium`](../../specs/scheduled-user-jobs.allium)
+  [`specs/scheduled-user-jobs.allium`](../../specs/scheduled-user-jobs.allium),
+  [`specs/dropin-units-and-multi-os.allium`](../../specs/dropin-units-and-multi-os.allium)
 - **Slice 01 (`ready-for-development`):**
   [`01-reconciliation-core`](../plan/01-reconciliation-core/plan.md)
   ([`spec.feature`](../plan/01-reconciliation-core/spec.feature),
@@ -62,3 +63,7 @@ operating system it is built.
   [`05-scheduled-user-jobs`](../plan/05-scheduled-user-jobs/plan.md)
   ([`spec.feature`](../plan/05-scheduled-user-jobs/spec.feature),
   [`decisions.md`](../plan/05-scheduled-user-jobs/decisions.md))
+- **Slice 06 (`ready-for-development`):**
+  [`06-dropin-units-and-multi-os`](../plan/06-dropin-units-and-multi-os/plan.md)
+  ([`spec.feature`](../plan/06-dropin-units-and-multi-os/spec.feature),
+  [`decisions.md`](../plan/06-dropin-units-and-multi-os/decisions.md))

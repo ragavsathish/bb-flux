@@ -72,9 +72,14 @@ EOF
 }
 
 file_mode() {
-  stat -c '%a' "$1" 2>/dev/null \
-    || stat -f '%Lp' "$1" 2>/dev/null \
-    || python3 -c 'import os,stat,sys; print(f"{stat.S_IMODE(os.stat(sys.argv[1]).st_mode):o}")' "$1"
+  local m
+  if m="$(stat -c '%a' "$1" 2>/dev/null)"; then
+    printf '%s' "$m"
+  elif m="$(stat -f '%Mp%Lp' "$1" 2>/dev/null)"; then
+    printf '%s' "${m#0}"
+  else
+    python3 -c 'import os,stat,sys; print(f"{stat.S_IMODE(os.stat(sys.argv[1]).st_mode):o}")' "$1"
+  fi
 }
 
 file_owner() {

@@ -1,0 +1,83 @@
+-- Formal behavioral model for Slice 06: Drop-In Pull/Push Units, Multi-OS Enrollment,
+-- Hardware-Gated Elevated Units, and Cross-Host Verification Invariants.
+-- Grounded in docs/wiki/requirements.md (UR-15..UR-17, SR-27..SR-30) and docs/wiki/fleet-and-profiles.md.
+-- Strictly stack-free behavioral specification.
+
+enum UnitPool {
+  pull,
+  push
+}
+
+enum CheckVerdict {
+  converged,       -- exit 0: state matches desired invariant; skip apply
+  drifted,         -- exit 1: state differs; apply required
+  not_applicable,  -- exit 2: unsupported OS family, missing optional tool, or absent hardware sensor
+  error            -- any other exit code: abort reconciliation cleanly
+}
+
+entity DropInUnit {
+  name:          SafeUnitIdentifier   -- lexically ordered (e.g. numbered prefix)
+  pool:          UnitPool
+  description:   String
+  profiles:      Set<Profile>?        -- nil matches all profiles
+  os_families:   Set<OsFamily>?       -- nil matches all OS families
+  target_host:   SafeHostIdentifier   -- defaults to "local" for push units
+  requires_elev: Boolean
+  required_vars: List<VarName>?
+}
+
+entity UnitInventory {
+  applied_pull_units: Set<SafeUnitIdentifier>
+}
+
+entity ScheduledEnrollment {
+  fleet_id:        SafeFleetIdentifier
+  os_family:       OsFamily
+  interval_sec:    PositiveInteger
+  user_scope_only: Boolean            -- invariant: always true (Q9)
+}
+
+entity HardwareGatedPushUnit {
+  unit:                 DropInUnit
+  required_hardware_id: DeviceIdentifier
+  fallback_suite:       SuiteName?
+  sleep_hooks:          Set<ServiceName>
+  auth_policy_target:   SystemPolicyPath
+}
+
+entity SpecialModeApplicationUnit {
+  unit:            DropInUnit
+  install_root:    SystemPath
+  sandbox_binary:  SystemPath
+  required_mode:   OctalMode          -- preserves special permission bits (e.g. setuid)
+  launcher_entry:  SystemPath
+  icon_asset:      SystemPath
+}
+
+-- Invariants:
+-- 1. Pool Separation (Q9): Automated pull reconciliation discovers and runs ONLY units in
+--    UnitPool.pull. Any pull unit declaring requires_elev = true, invoking an elevation wrapper,
+--    having an unsafe identifier, resolving outside the repository via symlink, or declaring an
+--    unresolved template variable is refused pre-flight before any mutation.
+-- 2. Tri-State Readiness Contract: Every unit supports a read-only check returning converged,
+--    drifted, not_applicable, or error. Preview mode runs check only and never invokes apply or
+--    prune. Convergence invokes apply strictly for drifted units, skips converged and
+--    not_applicable units, and fails cleanly on error.
+-- 3. Profile-Switch Pruning: When a previously applied pull unit in UnitInventory is excluded by
+--    a new active profile, reconciliation invokes its optional prune action to remove only
+--    unit-owned artifacts while leaving unmanaged user state intact.
+-- 4. Batched Explicit Push: Units in UnitPool.push are surfaced read-only by the manual checklist
+--    and executed only on explicit operator push. All drifted push units for one target host run
+--    inside a single interactive or standard-input-authenticated elevation session.
+-- 5. Multi-OS Scheduled Enrollment: Enrollment derives every operational surface path and unit
+--    label from fleet_id, selects the native user-scope periodic scheduler for os_family without
+--    elevation, activates idempotently when a user scheduler session is active, and performs zero
+--    file writes on repeat runs.
+-- 6. Hardware-Gated & Resilient Push Convergence: Hardware-gated push units return not_applicable
+--    when the target OS family or required hardware device is absent. When present, package-source
+--    updates that fail for a newer release codename automatically fall back to the configured
+--    compatible suite, enable present sleep/resume service hooks, and insert elevated
+--    authentication policy idempotently before default auth includes.
+-- 7. Cross-Host Verification Fidelity: Canonical real-path resolution across symlinked system
+--    temporary directories, full special-bit permission inspection, and portable binary/service
+--    discovery hold identically across all supported host operating system families.

@@ -1,0 +1,14 @@
+# Slice 06 Design Decisions (`D6-1`–`D6-5`)
+
+Grounded in [`docs/wiki/requirements.md`](../../wiki/requirements.md) (`UR-15`–`UR-17`, `SR-27`–`SR-30`) and [`docs/wiki/fleet-and-profiles.md`](../../wiki/fleet-and-profiles.md).
+
+- **D6-1 — Ordered drop-in units with a uniform tri-state readiness contract:**
+  Rather than hardcoding bespoke per-tool convergers inside the reconciler core, tool, directory, shared-line, runtime, and background-job convergence live in lexically ordered executable drop-in units split into two physical pools: unprivileged `pull` units and explicit elevated `push` units. Every unit implements `check` returning `0` (converged), `1` (drifted), or `2` (not-applicable / skip), plus idempotent `apply` and optional `prune` for profile-switch cleanup. Small templated managed files remain directly in the catalog for atomic writes, variable substitution, and orphan pruning.
+- **D6-2 — Pre-flight unit integrity and strict privilege firewall (`Q9`):**
+  Pull reconciliation discovers only the unprivileged pull pool and validates every matched unit pre-flight: unsafe unit filenames, symlinks resolving outside the repository root, missing declared template variables, or any elevation flag/command wrapper inside a pull unit abort the run with zero mutations. Elevation secret references are never resolved during pull and never exported into unit environments.
+- **D6-3 — Native multi-OS unprivileged enrollment:**
+  Machine enrollment selects the host operating system family's native unprivileged user-scope periodic scheduler (single manifest or paired service + timer definitions) derived from the single canonical fleet identifier, never requests elevation, activates the user timer only when definitions changed or the timer is not yet enabled, and performs zero writes on repeat runs.
+- **D6-4 — Hardware-gated and release-resilient elevated push units:**
+  Device-specific elevated push units check operating system family and hardware presence first and return `not-applicable` (skip) when absent so a shared fleet catalog stays safe on every machine. Package-source setup automatically falls back to a declared compatible suite when repository metadata is unavailable for a newer operating system release codename, enables sleep/resume hooks when those unit files exist on the host, and inserts authentication policy lines idempotently ahead of default authentication includes.
+- **D6-5 — Cross-host verification invariants (stack-free contract, stack-specific findings in technical discovery):**
+  Verification and unit checks must canonicalize temporary workspace paths through real-path resolution, preserve special permission bits (including setuid-class bits) when inspecting file modes across host utilities, and locate runtime and remote-transfer service binaries portably across host operating system families. Concrete tool/platform workarounds live strictly outside the domain firewall in Technical Discovery.

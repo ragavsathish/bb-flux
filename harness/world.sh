@@ -214,11 +214,14 @@ assert_file_not_exists() {
 
 assert_mode() {
   local path="$1" expected="$2" msg="$3"
-  local actual
-  actual="$(stat -c '%a' "$path" 2>/dev/null \
-    || stat -f '%Lp' "$path" 2>/dev/null \
-    || python3 -c 'import os,stat,sys; print(f"{stat.S_IMODE(os.stat(sys.argv[1]).st_mode):o}")' "$path" 2>/dev/null \
-    || echo missing)"
+  local actual m
+  if m="$(stat -c '%a' "$path" 2>/dev/null)"; then
+    actual="$m"
+  elif m="$(stat -f '%Mp%Lp' "$path" 2>/dev/null)"; then
+    actual="${m#0}"
+  else
+    actual="$(python3 -c 'import os,stat,sys; print(f"{stat.S_IMODE(os.stat(sys.argv[1]).st_mode):o}")' "$path" 2>/dev/null || echo missing)"
+  fi
   assert_eq "$expected" "$actual" "$msg"
 }
 
