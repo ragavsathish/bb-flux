@@ -31,9 +31,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 IMPL_BB_EDN="${BB_FLUX_IMPL:-$ROOT/impl/bb.edn}"
 STATE_EDN="${BB_FLUX_STATE_EDN:-$ROOT/state.edn}"
 if [ -n "${BB_BIN:-}" ]; then
-  BB_BIN="$BB_BIN"
+  if [ ! -x "$BB_BIN" ] && command -v "$BB_BIN" >/dev/null 2>&1; then
+    BB_BIN="$(command -v "$BB_BIN")"
+  fi
 elif command -v bb >/dev/null 2>&1; then
   BB_BIN="$(command -v bb)"
+elif [ -x "/opt/homebrew/bin/bb" ]; then
+  BB_BIN="/opt/homebrew/bin/bb"
+elif [ -x "/usr/local/bin/bb" ]; then
+  BB_BIN="/usr/local/bin/bb"
 elif [ -x "${HOME}/.local/bin/bb" ]; then
   BB_BIN="${HOME}/.local/bin/bb"
 else
@@ -41,9 +47,21 @@ else
   exit 1
 fi
 
+SFTP_SERVER=""
+for cand in /usr/lib/openssh/sftp-server /usr/libexec/sftp-server; do
+  if [ -x "$cand" ]; then
+    SFTP_SERVER="$cand"
+    break
+  fi
+done
+if [ -z "$SFTP_SERVER" ]; then
+  echo "ERROR: required executable missing: sftp-server (/usr/lib/openssh/sftp-server or /usr/libexec/sftp-server)" >&2
+  exit 1
+fi
+
 for req in "$BB_BIN" /usr/bin/git /usr/sbin/sshd /usr/bin/ssh /usr/bin/scp \
            /usr/bin/ssh-keygen /usr/bin/ssh-agent /usr/bin/ssh-add \
-           /usr/lib/openssh/sftp-server; do
+           "$SFTP_SERVER"; do
   if [ ! -x "$req" ]; then
     echo "ERROR: required executable missing: $req" >&2
     exit 1
@@ -58,10 +76,24 @@ done
 [ -f "$IMPL_BB_EDN" ] || { echo "ERROR: BB_FLUX_IMPL not found: $IMPL_BB_EDN" >&2; exit 1; }
 [ -f "$STATE_EDN" ]   || { echo "ERROR: BB_FLUX_STATE_EDN not found: $STATE_EDN" >&2; exit 1; }
 
+# Bash 3.2+ & Python-safe single-quoting helper
+shq() {
+  printf "'%s'" "${1//\'/\'\"\'\"\'}"
+}
+
+sha256_files() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$@"
+  else
+    shasum -a 256 "$@"
+  fi
+}
+
 # ---------------------------------------------------------------------------
 # 2. Ephemeral World Directory & Guaranteed Daemon/Filesystem Teardown
 # ---------------------------------------------------------------------------
-WORLD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/bb-flux-world.XXXXXX")"
+RAW_WORLD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/bb-flux-world.XXXXXX")"
+WORLD_DIR="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$RAW_WORLD_DIR")"
 WORLD_BIN="$WORLD_DIR/bin"
 WORLD_STATE="$WORLD_DIR/state"
 WORLD_LOGS="$WORLD_STATE/logs"
@@ -183,7 +215,10 @@ assert_file_not_exists() {
 assert_mode() {
   local path="$1" expected="$2" msg="$3"
   local actual
-  actual="$(stat -c '%a' "$path" 2>/dev/null || echo missing)"
+  actual="$(stat -c '%a' "$path" 2>/dev/null \
+    || stat -f '%Lp' "$path" 2>/dev/null \
+    || python3 -c 'import os,stat,sys; print(f"{stat.S_IMODE(os.stat(sys.argv[1]).st_mode):o}")' "$path" 2>/dev/null \
+    || echo missing)"
   assert_eq "$expected" "$actual" "$msg"
 }
 
@@ -290,7 +325,7 @@ pass "Real bare origin.git seeded and cloned to air/bb-flux and mini/bb-flux"
 cat > "$WORLD_BIN/_audit" <<EOF
 #!/usr/bin/env python3
 import datetime, fcntl, json, os, sys
-audit_path = ${WORLD_AUDIT@Q}
+audit_path = $(shq "$WORLD_AUDIT")
 host = os.environ.get("WORLD_HOST", "")
 if not host:
     home = os.environ.get("HOME", "")
@@ -484,9 +519,9 @@ assert_eq "401" "$UNAUTH_CODE" "HTTP secret-vault rejects unauthenticated reques
 cat > "$WORLD_BIN/op" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit op "\$@"
-VAULT_PORT=${VAULT_PORT@Q}
-TOKEN_FILE=${WORLD_DIR@Q}/vault/token
+$(shq "$WORLD_BIN")/_audit op "\$@"
+VAULT_PORT=$(shq "$VAULT_PORT")
+TOKEN_FILE=$(shq "$WORLD_DIR")/vault/token
 
 if [ "\$#" -lt 3 ] || [ "\$1" != "read" ]; then
   echo "op wrapper: expected 'op read --no-newline <uri>'" >&2
@@ -555,23 +590,23 @@ SSHD_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0
 cat > "$WORLD_DIR/sshd/mini-sftp-wrapper" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-export HOME=${WORLD_DIR@Q}/mini
+export HOME=$(shq "$WORLD_DIR")/mini
 export WORLD_HOST="mini"
-exec /usr/lib/openssh/sftp-server -d ${WORLD_DIR@Q}/mini
+exec $(shq "$SFTP_SERVER") -d $(shq "$WORLD_DIR")/mini
 EOF
 chmod +x "$WORLD_DIR/sshd/mini-sftp-wrapper"
 
 cat > "$WORLD_DIR/sshd/mini-force-wrapper" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-export HOME=${WORLD_DIR@Q}/mini
+export HOME=$(shq "$WORLD_DIR")/mini
 export WORLD_HOST="mini"
-export PATH=${WORLD_BIN@Q}:\$PATH
+export PATH=$(shq "$WORLD_BIN"):\$PATH
 
 ORIG="\${SSH_ORIGINAL_COMMAND:-}"
 case "\$ORIG" in
   *mini-sftp-wrapper*|*sftp-server*|internal-sftp)
-    exec ${WORLD_DIR@Q}/sshd/mini-sftp-wrapper
+    exec $(shq "$WORLD_DIR")/sshd/mini-sftp-wrapper
     ;;
 esac
 
@@ -634,7 +669,7 @@ chmod 600 "$WORLD_DIR/air/.ssh/config.d/00-world-transport"
 cat > "$WORLD_BIN/ssh" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit ssh "\$@"
+$(shq "$WORLD_BIN")/_audit ssh "\$@"
 
 # Enforce '--' end-of-options separator before host identifier (@item-04-002 / @item-04-010)
 HAS_SEP=0
@@ -678,7 +713,7 @@ chmod +x "$WORLD_BIN/ssh"
 cat > "$WORLD_BIN/scp" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit scp "\$@"
+$(shq "$WORLD_BIN")/_audit scp "\$@"
 
 HAS_SEP=0
 HAS_F=0
@@ -719,8 +754,8 @@ chmod +x "$WORLD_BIN/scp"
 cat > "$WORLD_BIN/brew" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit brew "\$@"
-STATE_ROOT=${WORLD_STATE@Q}
+$(shq "$WORLD_BIN")/_audit brew "\$@"
+STATE_ROOT=$(shq "$WORLD_STATE")
 HOST="\${WORLD_HOST:-}"
 if [ -z "\$HOST" ]; then
   case "\${HOME:-}" in
@@ -863,7 +898,7 @@ chmod +x "$WORLD_BIN/brew"
 cat > "$WORLD_BIN/bun" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit bun "\$@"
+$(shq "$WORLD_BIN")/_audit bun "\$@"
 
 if [ "\${1:-}" = "--version" ]; then
   echo "1.2.0"
@@ -896,7 +931,7 @@ if ! python3 -m json.tool "\$PKG_JSON" >/dev/null 2>&1; then
   exit 1
 fi
 
-SHA="\$(sha256sum "\$PKG_JSON" | awk '{print \$1}')"
+SHA="\$((sha256sum "\$PKG_JSON" 2>/dev/null || shasum -a 256 "\$PKG_JSON") | awk '{print \$1}')"
 printf '{"lockfileVersion":1,"packageJsonSha256":"%s"}\n' "\$SHA" > "\$TARGET_DIR/bun.lock"
 mkdir -p "\$TARGET_DIR/node_modules/.bin"
 cat > "\$TARGET_DIR/node_modules/.bin/pi" <<'PIEOF'
@@ -912,10 +947,10 @@ chmod +x "$WORLD_BIN/bun"
 cat > "$WORLD_BIN/sudo" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit sudo "\$@"
+$(shq "$WORLD_BIN")/_audit sudo "\$@"
 
-STATE_ROOT=${WORLD_STATE@Q}
-WORLD_BIN_DIR=${WORLD_BIN@Q}
+STATE_ROOT=$(shq "$WORLD_STATE")
+WORLD_BIN_DIR=$(shq "$WORLD_BIN")
 HOST="\${WORLD_HOST:-}"
 if [ -z "\$HOST" ]; then
   case "\${HOME:-}" in
@@ -1027,9 +1062,9 @@ chmod +x "$WORLD_BIN/sudo"
 cat > "$WORLD_BIN/pmset" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit pmset "\$@"
+$(shq "$WORLD_BIN")/_audit pmset "\$@"
 
-STATE_ROOT=${WORLD_STATE@Q}
+STATE_ROOT=$(shq "$WORLD_STATE")
 HOST="\${WORLD_HOST:-}"
 if [ -z "\$HOST" ]; then
   case "\${HOME:-}" in
@@ -1094,9 +1129,9 @@ chmod +x "$WORLD_BIN/pmset"
 cat > "$WORLD_BIN/limactl" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit limactl "\$@"
+$(shq "$WORLD_BIN")/_audit limactl "\$@"
 
-STATE_ROOT=${WORLD_STATE@Q}
+STATE_ROOT=$(shq "$WORLD_STATE")
 HOST="\${WORLD_HOST:-}"
 if [ -z "\$HOST" ]; then
   case "\${HOME:-}" in
@@ -1147,9 +1182,9 @@ chmod +x "$WORLD_BIN/limactl"
 cat > "$WORLD_BIN/docker" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit docker "\$@"
+$(shq "$WORLD_BIN")/_audit docker "\$@"
 
-STATE_ROOT=${WORLD_STATE@Q}
+STATE_ROOT=$(shq "$WORLD_STATE")
 HOST="\${WORLD_HOST:-}"
 if [ -z "\$HOST" ]; then
   case "\${HOME:-}" in
@@ -1204,9 +1239,9 @@ chmod +x "$WORLD_BIN/docker"
 cat > "$WORLD_BIN/launchctl" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
-${WORLD_BIN@Q}/_audit launchctl "\$@"
+$(shq "$WORLD_BIN")/_audit launchctl "\$@"
 
-STATE_ROOT=${WORLD_STATE@Q}
+STATE_ROOT=$(shq "$WORLD_STATE")
 HOST="\${WORLD_HOST:-}"
 if [ -z "\$HOST" ]; then
   case "\${HOME:-}" in
@@ -1560,7 +1595,7 @@ with urllib.request.urlopen(req, timeout=5) as resp:
 PYEOF
 }
 
-AIR_SHA_BEFORE="$(sha256sum \
+AIR_SHA_BEFORE="$(sha256_files \
   "$WORLD_DIR/air/.ssh/config.d/keeper-mini" \
   "$WORLD_DIR/air/.ssh/config" \
   "$WORLD_DIR/air/.zshrc" \
@@ -1578,7 +1613,7 @@ S8_423_CNT="$(vault_count_since "$S8_VAULT_START" '.status == 423')"
 [ "$S8_423_CNT" -ge 1 ] || fail "Stage 8: expected >=1 HTTP 423 locked response in vault-http.jsonl, got $S8_423_CNT"
 pass "Stage 8: vault-http.jsonl recorded HTTP 423 locked response ($S8_423_CNT)"
 
-AIR_SHA_AFTER="$(sha256sum \
+AIR_SHA_AFTER="$(sha256_files \
   "$WORLD_DIR/air/.ssh/config.d/keeper-mini" \
   "$WORLD_DIR/air/.ssh/config" \
   "$WORLD_DIR/air/.zshrc" \

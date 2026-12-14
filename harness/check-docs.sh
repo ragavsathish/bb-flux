@@ -14,7 +14,12 @@ if [ ! -f "$ROOT/raw/SHA256SUMS" ]; then
   echo "FAIL: raw/SHA256SUMS is missing" >&2
   FAIL=1
 else
-  if ! (cd "$ROOT/raw" && sha256sum -c SHA256SUMS --quiet); then
+  if command -v sha256sum >/dev/null 2>&1; then
+    SHA_OK=$(cd "$ROOT/raw" && sha256sum -c SHA256SUMS --quiet && echo yes || echo no)
+  else
+    SHA_OK=$(cd "$ROOT/raw" && shasum -a 256 -c SHA256SUMS --status && echo yes || echo no)
+  fi
+  if [ "$SHA_OK" != "yes" ]; then
     echo "FAIL: raw/SHA256SUMS checksum mismatch" >&2
     FAIL=1
   fi

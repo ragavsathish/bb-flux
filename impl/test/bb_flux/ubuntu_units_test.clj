@@ -2,10 +2,10 @@
   "Tests for Ubuntu ThinkPad T480 support:
    1. Cross-platform `bb enroll` generating unprivileged `systemd --user` .service and .timer units.
    2. `units/push.d/40-ubuntu-antigravity.sh` (/opt/Antigravity + 4755 chrome-sandbox + icon + .desktop launcher).
-   3. `units/push.d/50-ubuntu-t480-fingerprint.sh` (Synaptics 06cb:009a via open-fprintd + python3-validity + PAM for sudo)."
+   3. `units/push.d/50-ubuntu-t480-fingerprint.sh` (Synaptics 06cb:009a via ppa:ubuntuhandbook1/open-fprintd
+      with noble suite fallback + python3-validity + open-fprintd-suspend/resume + PAM for sudo)."
   (:require [babashka.fs :as fs]
             [babashka.process :as proc]
-            [bb-flux.core :as core]
             [bb-flux.shell :as shell]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]))
@@ -22,6 +22,15 @@
   (fs/set-posix-file-permissions path "rwxr-xr-x")
   path)
 
+(defn- file-octal-mode
+  "Cross-platform (Linux + macOS) octal permission reader including setuid bits (e.g. '4755')."
+  [p]
+  (str/trim (:out @(proc/process
+                     ["python3" "-c"
+                      "import os, stat, sys; print(f'{stat.S_IMODE(os.stat(sys.argv[1]).st_mode):o}')"
+                      (str p)]
+                     {:out :string :err :string}))))
+
 (defn- run-script! [script-path action env-map]
   (let [r @(proc/process [script-path action]
                          {:extra-env env-map :out :string :err :string})]
@@ -29,7 +38,7 @@
 
 (deftest ubuntu-systemd-user-enroll-renders-and-repeats-idempotently
   (testing "bb enroll on Linux writes systemd --user .service and .timer units and activates idempotently"
-    (let [root (str (fs/create-temp-dir {:prefix "bb-flux-systemd-"}))
+    (let [root (str (fs/real-path (fs/create-temp-dir {:prefix "bb-flux-systemd-"})))
           home (str (fs/path root "home"))]
       (fs/create-dirs home)
       (try
@@ -70,7 +79,7 @@
 
 (deftest ubuntu-antigravity-push-unit-lifecycle
   (testing "units/push.d/40-ubuntu-antigravity.sh skips on darwin, detects drift, converges 4755 chrome-sandbox + icon + .desktop, and repairs drift"
-    (let [root    (str (fs/create-temp-dir {:prefix "bb-flux-ag-"}))
+    (let [root    (str (fs/real-path (fs/create-temp-dir {:prefix "bb-flux-ag-"})))
           fbin    (str (fs/path root "fake-bin"))
           src-dir (str (fs/path root "src-ag"))
           opt-dir (str (fs/path root "opt" "Antigravity"))
@@ -106,7 +115,7 @@
           (let [ap (run-script! script "apply" base-env)]
             (is (= 0 (:exit ap)) (:err ap))
             (is (fs/exists? (fs/path opt-dir "antigravity")))
-            (is (= "4755" (str/trim (:out @(proc/process ["stat" "-c" "%a" (str (fs/path opt-dir "chrome-sandbox"))] {:out :string})))))
+            (is (= "4755" (file-octal-mode (fs/path opt-dir "chrome-sandbox"))))
             (is (= "PNGDATA" (slurp icon-to)))
             (is (fs/sym-link? bin-lnk))
             (is (fs/exists? desk-to))
@@ -125,8 +134,8 @@
         (finally (fs/delete-tree root))))))
 
 (deftest ubuntu-t480-fingerprint-push-unit-lifecycle
-  (testing "units/push.d/50-ubuntu-t480-fingerprint.sh gates on USB 06cb:009a, installs open-fprintd + python3-validity, enables services, and updates PAM for sudo"
-    (let [root      (str (fs/create-temp-dir {:prefix "bb-flux-fp-"}))
+  (testing "units/push.d/50-ubuntu-t480-fingerprint.sh uses ppa:ubuntuhandbook1/open-fprintd with resolute->noble fallback, enables suspend/resume hooks, and updates PAM for sudo"
+    (let [root      (str (fs/real-path (fs/create-temp-dir {:prefix "bb-flux-fp-"})))
           fbin      (str (fs/path root "fake-bin"))
           state-dir (str (fs/path root "sim-state"))
           apt-dir   (str (fs/path root "etc" "apt" "sources.list.d"))
@@ -135,6 +144,8 @@
           svc-en    (str (fs/path state-dir "svc-enabled.db"))
           svc-act   (str (fs/path state-dir "svc-active.db"))
           usb-flag  (str (fs/path state-dir "has-usb"))
+          ppa-log   (str (fs/path state-dir "ppa.log"))
+          ppa-src   (str (fs/path apt-dir "ubuntuhandbook1-ubuntu-open-fprintd-resolute.sources"))
           script    (str (fs/path (repo-root) "units" "push.d" "50-ubuntu-t480-fingerprint.sh"))]
       (try
         (fs/create-dirs state-dir)
@@ -156,10 +167,16 @@
                           "  exit 0\n"
                           "fi\n"
                           "exit 1\n"))
-        ;; Fake add-apt-repository
+        ;; Fake add-apt-repository simulating Ubuntu 26.04 'resolute' DEB822 .sources entry
         (write-exec! (str (fs/path fbin "add-apt-repository"))
                      (str "#!/usr/bin/env bash\n"
-                          "echo 'deb https://ppa.launchpadcontent.net/uunicorn/open-fprintd/ubuntu noble main' > " apt-dir "/uunicorn-open-fprintd.list\n"))
+                          "echo \"$*\" >> " ppa-log "\n"
+                          "cat > " ppa-src " <<'SRC'\n"
+                          "Types: deb\n"
+                          "URIs: https://ppa.launchpadcontent.net/ubuntuhandbook1/open-fprintd/ubuntu/\n"
+                          "Suites: resolute\n"
+                          "Components: main\n"
+                          "SRC\n"))
         ;; Fake dpkg-query
         (write-exec! (str (fs/path fbin "dpkg-query"))
                      (str "#!/usr/bin/env bash\n"
@@ -169,13 +186,18 @@
                           "  exit 0\n"
                           "fi\n"
                           "exit 1\n"))
-        ;; Fake apt-get
+        ;; Fake apt-get: fails `update` while PPA suite is still 'resolute', succeeds after fallback to 'noble'
         (write-exec! (str (fs/path fbin "apt-get"))
                      (str "#!/usr/bin/env bash\n"
                           "set -euo pipefail\n"
                           "SUB=\"$1\"; shift\n"
                           "case \"$SUB\" in\n"
-                          "  update) exit 0 ;;\n"
+                          "  update)\n"
+                          "    if grep -rq 'Suites: resolute' " apt-dir " 2>/dev/null; then\n"
+                          "      echo 'E: The repository ppa:ubuntuhandbook1/open-fprintd resolute Release does not have a Release file.' >&2\n"
+                          "      exit 100\n"
+                          "    fi\n"
+                          "    exit 0 ;;\n"
                           "  remove)\n"
                           "    for a in \"$@\"; do\n"
                           "      [[ \"$a\" == -* ]] && continue\n"
@@ -188,7 +210,7 @@
                           "      grep -qxF \"$a\" " pkg-db " || echo \"$a\" >> " pkg-db "\n"
                           "    done ;;\n"
                           "esac\n"))
-        ;; Fake systemctl
+        ;; Fake systemctl supporting list-unit-files for suspend/resume sleep hooks
         (write-exec! (str (fs/path fbin "systemctl"))
                      (str "#!/usr/bin/env bash\n"
                           "set -euo pipefail\n"
@@ -196,7 +218,12 @@
                           "case \"$SUB\" in\n"
                           "  is-enabled) grep -qxF \"$1\" " svc-en " ;;\n"
                           "  is-active)  grep -qxF \"$1\" " svc-act " ;;\n"
-                          "  list-unit-files) exit 0 ;;\n"
+                          "  list-unit-files)\n"
+                          "    case \"${1:-}\" in\n"
+                          "      open-fprintd-suspend.service|open-fprintd-resume.service)\n"
+                          "        echo \"$1 disabled\" ;;\n"
+                          "    esac\n"
+                          "    exit 0 ;;\n"
                           "  enable)\n"
                           "    NOW=0\n"
                           "    for a in \"$@\"; do\n"
@@ -217,18 +244,26 @@
           (is (= 2 (:exit (run-script! script "check" (assoc base-env "BB_FLUX_OS" "darwin")))))
           ;; 3. With 06cb:009a on Linux -> fresh machine reports DRIFT (exit 1)
           (is (= 1 (:exit (run-script! script "check" base-env))))
-          ;; 4. Apply installs PPA + open-fprintd + python3-validity, removes stock fprintd, enables services, configures PAM
+          ;; 4. Apply adds ppa:ubuntuhandbook1/open-fprintd, falls back resolute->noble, installs pkgs, enables services+hooks, updates PAM
           (let [ap (run-script! script "apply" base-env)]
             (is (= 0 (:exit ap)) (:err ap))
-            (let [pkgs (set (str/split-lines (str/trim (slurp pkg-db))))
-                  pam  (str/split-lines (slurp pam-sudo))
-                  fp-i (.indexOf pam "auth    sufficient    pam_fprintd.so")
-                  ca-i (.indexOf pam "@include common-auth")]
+            (is (str/includes? (slurp ppa-log) "ppa:ubuntuhandbook1/open-fprintd"))
+            (is (str/includes? (slurp ppa-src) "Suites: noble"))
+            (is (not (str/includes? (slurp ppa-src) "Suites: resolute")))
+            (let [pkgs    (set (str/split-lines (str/trim (slurp pkg-db))))
+                  enabled (set (str/split-lines (str/trim (slurp svc-en))))
+                  pam     (str/split-lines (slurp pam-sudo))
+                  fp-i    (.indexOf pam "auth    sufficient    pam_fprintd.so")
+                  ca-i    (.indexOf pam "@include common-auth")]
               (is (not (contains? pkgs "fprintd")))
               (is (contains? pkgs "open-fprintd"))
               (is (contains? pkgs "fprintd-clients"))
               (is (contains? pkgs "python3-validity"))
               (is (contains? pkgs "libpam-fprintd"))
+              (is (contains? enabled "python3-validity.service"))
+              (is (contains? enabled "open-fprintd.service"))
+              (is (contains? enabled "open-fprintd-suspend.service"))
+              (is (contains? enabled "open-fprintd-resume.service"))
               (is (>= fp-i 0))
               (is (< fp-i ca-i) "pam_fprintd.so must be placed before @include common-auth")))
           ;; 5. Repeat check -> OK (exit 0)

@@ -17,8 +17,12 @@
 
 (defn- bb-binary []
   (or (some-> (System/getenv "BB_BIN") not-empty)
-      (let [local (str (fs/path (System/getProperty "user.home") ".local" "bin" "bb"))]
-        (if (fs/exists? local) local "bb"))))
+      (some-> (fs/which "bb") str)
+      (first (filter #(fs/executable? %)
+                     ["/opt/homebrew/bin/bb"
+                      "/usr/local/bin/bb"
+                      (str (fs/path (System/getProperty "user.home") ".local" "bin" "bb"))]))
+      "bb"))
 
 (defn- world-script []
   (str (fs/path (repo-root) "harness" "world.sh")))

@@ -17,7 +17,7 @@
     (str/trim (:out r))))
 
 (defn- make-env []
-  (let [root   (fs/create-temp-dir {:prefix "bb-flux-test-"})
+  (let [root   (fs/real-path (fs/create-temp-dir {:prefix "bb-flux-test-"}))
         home   (fs/path root "home")
         origin (fs/path root "origin.git")
         author (fs/path root "author")

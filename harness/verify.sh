@@ -17,11 +17,13 @@ python3 "$ROOT/spikes/validate-ots-risks.py"
 echo ""
 echo ">>> [3/4] Slices 01–03 Acceptance Tests & Live Evidence Capture"
 BB_BIN="$(command -v bb || true)"
-if [ -z "$BB_BIN" ] && [ -x "$HOME/.local/bin/bb" ]; then
-  BB_BIN="$HOME/.local/bin/bb"
-fi
+for cand in /opt/homebrew/bin/bb /usr/local/bin/bb "$HOME/.local/bin/bb"; do
+  if [ -z "$BB_BIN" ] && [ -x "$cand" ]; then
+    BB_BIN="$cand"
+  fi
+done
 if [ -z "$BB_BIN" ]; then
-  echo "FAIL: Babashka (bb) not found on PATH or ~/.local/bin/bb" >&2
+  echo "FAIL: Babashka (bb) not found on PATH, /opt/homebrew/bin/bb, or ~/.local/bin/bb" >&2
   exit 1
 fi
 "$BB_BIN" --version

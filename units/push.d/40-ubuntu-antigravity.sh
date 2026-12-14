@@ -71,13 +71,25 @@ Terminal=false
 EOF
 }
 
+file_mode() {
+  stat -c '%a' "$1" 2>/dev/null \
+    || stat -f '%Lp' "$1" 2>/dev/null \
+    || python3 -c 'import os,stat,sys; print(f"{stat.S_IMODE(os.stat(sys.argv[1]).st_mode):o}")' "$1"
+}
+
+file_owner() {
+  stat -c '%u:%g' "$1" 2>/dev/null \
+    || stat -f '%u:%g' "$1" 2>/dev/null \
+    || python3 -c 'import os,sys; s=os.stat(sys.argv[1]); print(f"{s.st_uid}:{s.st_gid}")' "$1"
+}
+
 sandbox_ok() {
   [ -f "$SANDBOX" ] || return 1
   local mode owner
-  mode="$(stat -c '%a' "$SANDBOX" 2>/dev/null || echo "")"
+  mode="$(file_mode "$SANDBOX" 2>/dev/null || echo "")"
   [ "$mode" = "4755" ] || return 1
   if [ "${BB_FLUX_SKIP_CHOWN_CHECK:-0}" != "1" ]; then
-    owner="$(stat -c '%u:%g' "$SANDBOX" 2>/dev/null || echo "")"
+    owner="$(file_owner "$SANDBOX" 2>/dev/null || echo "")"
     [ "$owner" = "0:0" ] || return 1
   fi
   return 0
