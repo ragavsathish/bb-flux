@@ -1,63 +1,18 @@
 (ns bb-flux.core
-  "KISS, pure portable Clojure core + declarative DSL for Slices 01, 02 & 03.
-   Zero Babashka-specific imports: runs identically on Babashka (bb) and JVM Clojure (clj)."
+  "KISS, pure portable Clojure core for bb-flux (Kairos-inspired drop-in unit architecture).
+   Zero Babashka-specific imports: runs identically on Babashka (bb) and JVM Clojure (clj).
+   Supports small templated :file dotfiles + numbered executable units in units/pull.d/ and units/push.d/."
   (:require [clojure.set :as set]
             [clojure.string :as str])
   (:import [java.time Instant]))
 
-;; --- Declarative Clojure DSL (compiles to plain EDN data) ---
+;; --- Minimal Declarative DSL (compiles to plain EDN data) ---
 
 (defn file [path content & {:keys [id profiles mode requires-elevation sudo?]}]
   (cond-> {:type :file :path path :content (str content) :profiles (set (map keyword profiles))}
-    id                 (assoc :id id)
-    mode               (assoc :mode mode)
+    id                            (assoc :id id)
+    mode                          (assoc :mode mode)
     (or requires-elevation sudo?) (assoc :requires-elevation true)))
-
-(defn dir [path & {:keys [id profiles mode requires-elevation sudo?]}]
-  (cond-> {:type :dir :path path :profiles (set (map keyword profiles))}
-    id                 (assoc :id id)
-    mode               (assoc :mode mode)
-    (or requires-elevation sudo?) (assoc :requires-elevation true)))
-
-(defn line [path text & {:keys [id profiles position requires-elevation sudo?]}]
-  (cond-> {:type :line :path path :line (str text) :profiles (set (map keyword profiles))}
-    id                 (assoc :id id)
-    position           (assoc :position position)
-    (or requires-elevation sudo?) (assoc :requires-elevation true)))
-
-(defn bun-bundle [dir-path & {:keys [id profiles requires-elevation sudo?]}]
-  (cond-> {:type :bun-bundle :dir dir-path :profiles (set (map keyword profiles))}
-    id                 (assoc :id id)
-    (or requires-elevation sudo?) (assoc :requires-elevation true)))
-
-(defn cmd [cmd-name check-cmd apply-cmd & {:keys [id profiles requires-elevation sudo?]}]
-  (cond-> {:type :cmd :name (str cmd-name) :check (str check-cmd) :apply (str apply-cmd)
-           :profiles (set (map keyword profiles))}
-    id                 (assoc :id id)
-    (or requires-elevation sudo?) (assoc :requires-elevation true)))
-
-(defn launch-agent [label program & {:keys [id profiles interval calendar keep-alive run-at-load working-dir env stdout stderr requires-elevation sudo?]}]
-  (cond-> {:type :launch-agent :label (str label) :program (vec program)
-           :profiles (set (map keyword profiles))}
-    id                  (assoc :id id)
-    (some? interval)    (assoc :interval interval)
-    (some? calendar)    (assoc :calendar calendar)
-    (some? keep-alive)  (assoc :keep-alive keep-alive)
-    (some? run-at-load) (assoc :run-at-load (boolean run-at-load))
-    working-dir         (assoc :working-dir working-dir)
-    env                 (assoc :env env)
-    stdout              (assoc :stdout stdout)
-    stderr              (assoc :stderr stderr)
-    (or requires-elevation sudo?) (assoc :requires-elevation true)))
-
-(defn- make-pkg [pkg-kind pkg-name & {:keys [id profiles requires-elevation sudo?]}]
-  (cond-> {:type :package :pkg-kind pkg-kind :name (str pkg-name) :profiles (set (map keyword profiles))}
-    id                 (assoc :id id)
-    (or requires-elevation sudo?) (assoc :requires-elevation true)))
-
-(defn tap  [name & opts] (apply make-pkg :tap  name opts))
-(defn pkg  [name & opts] (apply make-pkg :brew name opts))
-(defn cask [name & opts] (apply make-pkg :cask name opts))
 
 (defn hosts [host->profile]
   {::hosts (into {} (map (fn [[h p]] [(str h) (keyword p)]) host->profile))})
@@ -65,58 +20,48 @@
 (defn vars [m]
   {::vars (into {} (map (fn [[k v]] [(keyword k) v]) m))})
 
-(defn manual [& steps]
-  {::manual (vec (flatten steps))})
-
 (defn profile [p & resources]
   (let [ps (if (set? p) (set (map keyword p)) #{(keyword p)})]
     (mapv #(update % :profiles (fnil into #{}) ps) (flatten resources))))
 
 (defn catalog [& entries]
-  (let [flat   (flatten entries)
-        hmaps  (filter ::hosts flat)
-        vmaps  (filter ::vars flat)
-        mmaps  (filter ::manual flat)
-        res    (vec (remove #(or (::hosts %) (::vars %) (::manual %)) flat))]
+  (let [flat  (flatten entries)
+        hmaps (filter ::hosts flat)
+        vmaps (filter ::vars flat)
+        res   (vec (remove #(or (::hosts %) (::vars %)) flat))]
     (cond-> {:resources res}
       (seq hmaps) (assoc :hosts (apply merge (map ::hosts hmaps)))
-      (seq vmaps) (assoc :vars (apply merge (map ::vars vmaps)))
-      (seq mmaps) (assoc :manual (vec (mapcat ::manual mmaps))))))
+      (seq vmaps) (assoc :vars (apply merge (map ::vars vmaps))))))
 
-;; --- Status, Canonical Paths, Profile Resolution, Vars & Drift ---
+;; --- Constants, Identifiers & Safety Validators ---
 
 (def default-fleet-name "bb-flux")
-(def supported-kinds #{:file :package :dir :line :bun-bundle :cmd :launch-agent})
-(def ^:private sudo-re #"(?i)(?:^|[^A-Za-z0-9_-])(?:sudo|doas|pkexec|su\s+-c)(?:$|[^A-Za-z0-9_-])|with\s+administrator\s+privileges")
+(def supported-kinds #{:file})
+(def ^:private sudo-re
+  #"(?i)(?:^|[^A-Za-z0-9_-])(?:sudo|doas|pkexec|su\s+-c)(?:$|[^A-Za-z0-9_-])|with\s+administrator\s+privileges")
 (def ^:private template-re #"\{\{([A-Za-z0-9_.-]+)\}\}")
 
-(defn elevated? [r]
-  (boolean (or (:requires-elevation r)
-               (:sudo? r)
-               (and (= :cmd (:type r))
-                    (or (re-find sudo-re (str (:check r)))
-                        (re-find sudo-re (str (:apply r)))))
-               (and (= :launch-agent (:type r))
-                    (sequential? (:program r))
-                    (or (some #(re-find sudo-re (str %)) (:program r))
-                        (re-find sudo-re (str/join " " (map str (:program r)))))))))
-
 (defn valid-fleet-name?
-  "Strict safe fleet identifier (C2-3 / @item-02-011): rejects slashes, traversal, spaces."
+  "Strict safe fleet identifier (rejects slashes, traversal, spaces)."
   [s]
   (boolean (and (string? s) (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]*" s) (not (#{"." ".."} s)))))
 
-(defn valid-job-label?
-  "Strict safe background job label (D5-4 / @item-05-005): rejects slashes, traversal ('..'), spaces, leading dashes."
+(defn valid-unit-name?
+  "Strict safe drop-in unit filename (rejects slashes, traversal, spaces, leading dashes)."
   [s]
   (boolean (and (string? s)
                 (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]*" s)
                 (not (str/includes? s "..")))))
 
 (defn valid-host-name?
-  "Strict safe remote SSH host target (Cycle 03 adv-09): rejects leading dashes (-oProxyCommand=...) and whitespace."
+  "Strict safe remote SSH host target (rejects leading dashes and shell metacharacters)."
   [s]
   (boolean (and (string? s) (re-matches #"[A-Za-z0-9][A-Za-z0-9._@:-]*" s))))
+
+(defn valid-pkg-name?
+  "Strict safe package identifier (rejects quotes, newlines, whitespace, leading dashes)."
+  [s]
+  (boolean (and (string? s) (re-matches #"[A-Za-z0-9@][A-Za-z0-9@._/+-]*" s))))
 
 (defn op-ref?
   "True when v is a 1Password secret reference URI (op://Vault/Item/Field)."
@@ -129,10 +74,34 @@
   (boolean (and (string? s)
                 (re-matches #"op://[A-Za-z0-9][A-Za-z0-9._ -]*/[A-Za-z0-9][A-Za-z0-9._ -]*(?:/[A-Za-z0-9][A-Za-z0-9._ -]*)+" s))))
 
-(defn valid-pkg-name?
-  "Strict safe package identifier (C2-1 / @item-02-009): rejects quotes, newlines, whitespace, leading dashes."
+(defn normalize-os
+  "Normalize OS name to :darwin or :linux."
   [s]
-  (boolean (and (string? s) (re-matches #"[A-Za-z0-9@][A-Za-z0-9@._/+-]*" s))))
+  (let [v (str/lower-case (str/trim (str (or s ""))))]
+    (cond
+      (or (str/includes? v "mac") (str/includes? v "darwin")) :darwin
+      (or (str/includes? v "linux") (str/includes? v "ubuntu")) :linux
+      :else :linux)))
+
+(defn sudo-op-key?
+  "True for vars.edn keys holding elevation secrets (ignored during pull, used only by push)."
+  [k]
+  (let [n (name k)]
+    (or (= n "sudo-op-ref") (str/ends-with? n "-sudo-op"))))
+
+(defn- strip-shell-comments [text]
+  (->> (str/split-lines (str (or text "")))
+       (remove #(re-find #"^\s*#" %))
+       (str/join "\n")))
+
+(defn elevated?
+  "True when a :file resource or drop-in unit requests or invokes administrative elevation (Q9)."
+  [item]
+  (boolean (or (:requires-elevation item)
+               (:sudo? item)
+               (and (string? (:content item))
+                    (:unit? item)
+                    (re-find sudo-re (strip-shell-comments (:content item)))))))
 
 (defn- octal-digit->rwx [ch]
   (let [n (- (int ch) (int \0))]
@@ -152,8 +121,10 @@
       (apply str (map octal-digit->rwx oct)))
     :else ::invalid))
 
+;; --- Variables & Template Expansion ---
+
 (defn merge-vars
-  "Overlay untracked local variable overrides over catalog defaults (D3-1)."
+  "Overlay untracked local variable overrides over catalog defaults."
   [catalog-vars local-vars]
   (into {} (map (fn [[k v]] [(keyword k) v]) (merge (or catalog-vars {}) (or local-vars {})))))
 
@@ -179,62 +150,128 @@
         {:ok? false :missing (vec (distinct @missing))}
         {:ok? true :text out}))))
 
-(defn- expand-launch-agent-templates [r vars-map]
-  (let [miss (atom [])
-        exp  (fn [v]
-               (if (string? v)
-                 (let [tr (render-template v vars-map)]
-                   (when-not (:ok? tr) (swap! miss into (:missing tr)))
-                   (:text tr))
-                 v))
-        res  (cond-> r
-               (sequential? (:program r)) (assoc :program (mapv exp (:program r)))
-               (map? (:env r))            (assoc :env (into {} (map (fn [[k v]] [(name k) (exp (str v))]) (:env r))))
-               (:working-dir r)           (update :working-dir exp)
-               (:stdout r)                (update :stdout exp)
-               (:stderr r)                (update :stderr exp))]
-    {:res res :missing (vec (distinct @miss))}))
+(defn var-key->env-name
+  "Convert keyword :mini-host -> \"BB_FLUX_VAR_MINI_HOST\"."
+  [k]
+  (str "BB_FLUX_VAR_"
+       (-> (name k)
+           (str/upper-case)
+           (str/replace #"[^A-Z0-9]+" "_"))))
 
-(defn- expand-resource-templates [r vars-map]
-  (if (= :launch-agent (:type r))
-    (expand-launch-agent-templates r vars-map)
-    (let [fields (case (:type r)
-                   :file       [:path :content]
-                   :dir        [:path]
-                   :line       [:path :line]
-                   :bun-bundle [:dir]
-                   :cmd        [:check :apply]
-                   [])]
-      (reduce (fn [{:keys [res missing]} k]
-                (if-let [v (get res k)]
-                  (let [tr (render-template (str v) vars-map)]
-                    (if (:ok? tr)
-                      {:res (assoc res k (:text tr)) :missing missing}
-                      {:res res :missing (into missing (:missing tr))}))
-                  {:res res :missing missing}))
-              {:res r :missing []}
-              fields))))
+(defn vars->env
+  "Export safe non-elevation resolved vars into BB_FLUX_VAR_* env map (excludes *-sudo-op keys)."
+  [vars-map]
+  (reduce-kv (fn [acc k v]
+               (if (or (sudo-op-key? k) (placeholder-value? v))
+                 acc
+                 (assoc acc (var-key->env-name k) (str v))))
+             {}
+             (or vars-map {})))
+
+;; --- Kairos-Inspired Drop-In Unit Parsing, Filtering & Batching ---
+
+(defn parse-unit-header
+  "Parse `# bb-flux-<key>: <val>` metadata headers from the top of a drop-in unit script."
+  [unit-name script-text & {:keys [path kind]}]
+  (let [lines  (take 30 (str/split-lines (str (or script-text ""))))
+        hdrs   (reduce (fn [m line]
+                         (if-let [[_ k v] (re-matches #"^\s*#\s*bb-flux-([a-z0-9-]+)\s*:\s*(.+?)\s*$" line)]
+                           (assoc m (keyword k) v)
+                           m))
+                       {}
+                       lines)
+        split-kw (fn [s] (when (and s (not (str/blank? s)))
+                           (mapv #(keyword (str/lower-case %)) (str/split (str/trim s) #"\s+"))))]
+    (cond-> {:unit?       true
+             :name        (str unit-name)
+             :kind        (or kind :pull)
+             :description (or (:description hdrs) (str unit-name))
+             :host        (or (:host hdrs) "local")
+             :sudo?       (= "true" (str/lower-case (str (or (:sudo hdrs) "false"))))
+             :content     (str (or script-text ""))}
+      path                (assoc :path (str path))
+      (:profiles hdrs)    (assoc :profiles (set (split-kw (:profiles hdrs))))
+      (:os hdrs)          (assoc :os (set (split-kw (:os hdrs))))
+      (:vars hdrs)        (assoc :vars (split-kw (:vars hdrs))))))
+
+(defn filter-units
+  "Select drop-in units by profile/os (or by explicit target-host across profiles for `bb push --host`)."
+  [units {:keys [profile os target-host vars]}]
+  (let [prof (when profile (keyword profile))
+        os-k (when os (normalize-os os))]
+    (filterv
+      (fn [u]
+        (if target-host
+          (let [rendered-host (if (and vars (string? (:host u)))
+                                (:text (render-template (:host u) vars))
+                                (:host u))]
+            (or (= (str (:host u)) (str target-host))
+                (= (str rendered-host) (str target-host))))
+          (and (or (nil? prof) (nil? (:profiles u)) (contains? (:profiles u) prof))
+               (or (nil? os-k) (nil? (:os u)) (contains? (:os u) os-k)))))
+      units)))
+
+(defn shell-single-quote [s]
+  (str "'" (str/replace (str s) "'" "'\"'\"'") "'"))
+
+(defn build-batch-push-script
+  "Combine pending push.d units for one host into a single `set -e` shell script with ONE upfront
+   `sudo -v` (interactive) or `sudo -S -p '' -v` (stdin-only 1Password).
+   For local hosts executes unit paths directly; for remote hosts bundles unit scripts via unique heredocs."
+  ([units] (build-batch-push-script units {}))
+  ([units {:keys [remote? stdin-sudo? env-map token]}]
+   (when (seq units)
+     (let [needs-sudo? (some elevated? units)
+           sudo-line   (if stdin-sudo? "sudo -S -p '' -v" "sudo -v")
+           tok         (or token "BBFLUX")
+           env-lines   (for [[k v] (sort-by key (or env-map {}))]
+                         (str "export " k "=" (shell-single-quote v)))
+           stdin-redir (if stdin-sudo? " </dev/null" "")
+           body        (if remote?
+                         (into ["_bb_dir=\"$(mktemp -d \"${TMPDIR:-/tmp}/bb-flux-push.XXXXXX\")\""
+                                "trap 'rm -rf \"$_bb_dir\"' EXIT"]
+                               (mapcat
+                                 (fn [idx u]
+                                   (let [delim (str "__BB_FLUX_UNIT_" idx "_" tok "__")
+                                         fname (str "$_bb_dir/" (:name u))
+                                         text  (str/replace (str (:content u)) #"\r\n" "\n")
+                                         text  (if (str/ends-with? text "\n") text (str text "\n"))]
+                                     [(str "cat <<'" delim "' > \"" fname "\"\n" text delim)
+                                      (str "chmod 700 \"" fname "\"")
+                                      (str "\"" fname "\" apply" stdin-redir)]))
+                                 (range)
+                                 units))
+                         (mapv (fn [u]
+                                 (str (shell-single-quote (:path u)) " apply" stdin-redir))
+                               units))
+           parts       (cond-> ["set -e"]
+                         needs-sudo?   (conj sudo-line)
+                         (seq env-lines) (into env-lines)
+                         true          (into body))]
+       (str/join "\n" parts)))))
+
+;; --- Status, Canonical Paths, Profile Resolution & Drift ---
 
 (defn default-status []
   {:ready? false :suspended? false :last-applied-rev nil :last-attempted-rev nil
-   :last-applied-profile nil :inventory #{} :line-inventory #{} :job-inventory #{}
+   :last-applied-profile nil :inventory #{} :unit-inventory #{}
    :last-reconcile nil :error nil})
 
 (defn normalize-status [m]
   (-> (merge (default-status) (or m {}))
       (update :inventory #(set (or % #{})))
-      (update :line-inventory #(set (or % #{})))
-      (update :job-inventory #(set (or % #{})))))
+      (update :unit-inventory #(set (or % #{})))))
 
 (defn canonical-paths
-  "Derive all per-machine operational surfaces from one canonical fleet identifier (D6/D2-1/D3-1)."
+  "Derive all per-machine operational surfaces (macOS + Ubuntu/Linux) from one canonical fleet identifier."
   [fleet-name home-dir]
   (let [fleet (or fleet-name default-fleet-name)
         _     (when-not (valid-fleet-name? fleet)
                 (throw (ex-info (str "invalid fleet identifier: " (pr-str fleet)) {:fleet-name fleet})))
         home  (str/replace (str home-dir) #"/+$" "")
         sdir  (str home "/.local/state/" fleet)
-        lbl   (str "com.local." fleet)]
+        lbl   (str "com.local." fleet)
+        sydir (str home "/.config/systemd/user")]
     {:fleet-name      fleet
      :working-copy    (str home "/" fleet)
      :deploy-key      (str home "/.ssh/" fleet "-deploy")
@@ -243,12 +280,13 @@
      :lock-file       (str sdir "/reconcile.lock")
      :profile-file    (str sdir "/profile")
      :vars-file       (str sdir "/vars.edn")
-     :brewfile        (str sdir "/Brewfile")
      :scheduler-label lbl
-     :scheduler-plist (str home "/Library/LaunchAgents/" lbl ".plist")}))
+     :scheduler-plist (str home "/Library/LaunchAgents/" lbl ".plist")
+     :systemd-service (str sydir "/" fleet ".service")
+     :systemd-timer   (str sydir "/" fleet ".timer")}))
 
 (defn resolve-profile
-  "4-step precedence (D2-4 / @item-02-004): explicit > local file > catalog hosts > default."
+  "4-step precedence: explicit > local file > catalog hosts > default (:workstation)."
   [{:keys [explicit local-profile hostname hosts default-profile]}]
   (let [clean #(when (some? %) (let [s (str/trim (name %))] (when (seq s) (keyword s))))]
     (or (clean explicit)
@@ -259,7 +297,7 @@
         :workstation)))
 
 (defn drift-expired?
-  "True when positive drift-interval-seconds has elapsed since last-reconcile (D2-2 / @item-02-003)."
+  "True when positive drift-interval-seconds has elapsed since last-reconcile."
   [last-reconcile now-iso drift-interval-seconds]
   (boolean
     (when (and (number? drift-interval-seconds) (pos? drift-interval-seconds) last-reconcile now-iso)
@@ -267,77 +305,10 @@
                        (.getEpochSecond (Instant/parse (str last-reconcile))))]
         (>= elapsed drift-interval-seconds)))))
 
-;; --- Pre-flight Validation & Renderers ---
-
-(defn within-home? [home-dir p]
-  (let [h (str/replace (str home-dir) #"/+$" "")]
-    (str/starts-with? (str p) (str h "/"))))
-
-(defn filter-profile [resources active-profile]
-  (let [prof (keyword active-profile)]
-    (filterv #(contains? (set (map keyword (:profiles %))) prof) resources)))
-
-(defn normalize-manual-step
-  "Normalize a manual-push step (including :brew-service shorthand) into {:name :host :check :apply}."
-  [step]
-  (if (= :brew-service (:type step))
-    (let [svc (str (:service step))]
-      (assoc step
-             :name  (or (:name step) (str "Start service " svc))
-             :check (or (:check step) (str "brew services list | grep -Eq '^" svc "[[:space:]]+started'"))
-             :apply (or (:apply step) (str (when (elevated? step) "sudo ") "brew services start " svc))))
-    step))
-
-(defn manual-checklist
-  "Return elevated/manual items for active profile (D2-3 / D3-6 / @item-02-006, @item-03-009).
-   Accepts either a catalog map ({:resources ... :manual ...}) or a resources vector."
-  ([catalog-or-resources active-profile]
-   (if (map? catalog-or-resources)
-     (let [from-res (filterv elevated? (filter-profile (or (:resources catalog-or-resources) []) active-profile))
-           from-man (mapv normalize-manual-step (filter-profile (or (:manual catalog-or-resources) []) active-profile))]
-       (into from-res from-man))
-     (filterv elevated? (filter-profile (or catalog-or-resources []) active-profile)))))
-
-(defn render-manual-step
-  "Render template placeholders in a normalized manual step."
-  [step vars-map]
-  (let [norm (normalize-manual-step step)
-        fields [:host :check :apply :service]]
-    (reduce (fn [{:keys [step missing]} k]
-              (if-let [v (get step k)]
-                (let [tr (render-template (str v) vars-map)]
-                  (if (:ok? tr)
-                    {:step (assoc step k (:text tr)) :missing missing}
-                    {:step step :missing (into missing (:missing tr))}))
-                {:step step :missing missing}))
-            {:step norm :missing []}
-            fields)))
-
-(defn build-batch-push-script
-  "Combine pending manual push steps into one `set -e` shell script with a single upfront `sudo -v`
-   (or `sudo -S -p '' -v` when piping password via stdin from 1Password `op read`)."
-  ([steps] (build-batch-push-script steps false))
-  ([steps stdin-sudo?]
-   (when (seq steps)
-     (let [needs-sudo? (some elevated? steps)
-           sudo-line   (if stdin-sudo? "sudo -S -p '' -v" "sudo -v")
-           parts       (cond-> ["set -e"]
-                         needs-sudo? (conj sudo-line)
-                         true        (into (map :apply steps)))]
-       (str/join "\n" parts)))))
-
-(defn render-brewfile
-  "Render deterministic sorted Brewfile text for unprivileged packages (@item-02-005)."
-  [packages]
-  (let [rank {:tap 0 :brew 1 :cask 2}
-        unpriv (->> packages
-                    (remove elevated?)
-                    (sort-by (fn [{:keys [pkg-kind name]}] [(get rank pkg-kind 9) (str name)])))]
-    (when (seq unpriv)
-      (str (str/join "\n" (map #(format "%s \"%s\"" (name (:pkg-kind %)) (:name %)) unpriv)) "\n"))))
+;; --- Cross-Platform Scheduler Renderers (macOS LaunchAgent + Ubuntu systemd --user) ---
 
 (defn render-launchd-plist
-  "Render deterministic per-user LaunchAgent plist (zero root / Q9 / @item-02-001)."
+  "Render deterministic per-user macOS LaunchAgent plist (zero root / Q9)."
   [{:keys [scheduler-label working-copy state-dir bb-bin interval-seconds]}]
   (let [bb  (or bb-bin "/opt/homebrew/bin/bb")
         sec (or interval-seconds 900)]
@@ -357,201 +328,109 @@
          "  <key>StandardErrorPath</key><string>" state-dir "/reconcile.err.log</string>\n"
          "</dict>\n</plist>\n")))
 
-(defn xml-escape
-  "Escape special XML characters for deterministic plist rendering."
-  [s]
-  (-> (str s)
-      (str/replace "&" "&amp;")
-      (str/replace "<" "&lt;")
-      (str/replace ">" "&gt;")
-      (str/replace "\"" "&quot;")
-      (str/replace "'" "&apos;")))
+(defn render-systemd-service
+  "Render deterministic unprivileged systemd --user oneshot service unit for Ubuntu/Linux (zero root / Q9)."
+  [{:keys [fleet-name working-copy state-dir bb-bin]}]
+  (let [bb (or bb-bin "%h/.local/bin/bb")]
+    (str "[Unit]\n"
+         "Description=bb-flux unprivileged declarative reconciler (" fleet-name ")\n"
+         "After=network-online.target\n\n"
+         "[Service]\n"
+         "Type=oneshot\n"
+         "WorkingDirectory=" working-copy "\n"
+         "ExecStart=" bb " --config " working-copy "/impl/bb.edn reconcile\n"
+         "StandardOutput=append:" state-dir "/reconcile.log\n"
+         "StandardError=append:" state-dir "/reconcile.err.log\n")))
 
-(def ^:private calendar-keys
-  {:month "Month" :day "Day" :weekday "Weekday" :hour "Hour" :minute "Minute"})
+(defn render-systemd-timer
+  "Render deterministic unprivileged systemd --user timer unit for Ubuntu/Linux (zero root / Q9)."
+  [{:keys [fleet-name interval-seconds]}]
+  (let [sec (or interval-seconds 900)]
+    (str "[Unit]\n"
+         "Description=Periodic timer for bb-flux (" fleet-name ")\n\n"
+         "[Timer]\n"
+         "OnBootSec=2min\n"
+         "OnUnitActiveSec=" sec "s\n"
+         "Persistent=true\n\n"
+         "[Install]\n"
+         "WantedBy=timers.target\n")))
 
-(defn valid-calendar-spec? [cal]
-  (let [valid-entry? (fn [m]
-                       (and (map? m) (seq m)
-                            (every? (fn [[k v]] (and (contains? calendar-keys (keyword k))
-                                                     (integer? v) (not (neg? v))))
-                                    m)))]
-    (boolean (if (vector? cal)
-               (and (seq cal) (every? valid-entry? cal))
-               (valid-entry? cal)))))
+;; --- Pre-flight Validation (Files + Pull Units) ---
 
-(defn- render-calendar-dict [m indent]
-  (str indent "<dict>\n"
-       (apply str (for [[k v] (sort-by (comp name key) m)]
-                    (str indent "  <key>" (get calendar-keys (keyword k)) "</key><integer>" v "</integer>\n")))
-       indent "</dict>\n"))
+(defn within-home? [home-dir p]
+  (let [h (str/replace (str home-dir) #"/+$" "")]
+    (str/starts-with? (str p) (str h "/"))))
 
-(defn render-launch-agent-plist
-  "Render deterministic Apple PropertyList XML for a declarative :launch-agent resource (D5-1 / @item-05-001)."
-  [{:keys [label program interval calendar keep-alive run-at-load resolved-working-dir env resolved-stdout resolved-stderr]}]
-  (str "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-       "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-       "<plist version=\"1.0\">\n<dict>\n"
-       "  <key>Label</key><string>" (xml-escape label) "</string>\n"
-       "  <key>ProgramArguments</key>\n  <array>\n"
-       (apply str (for [arg program]
-                    (str "    <string>" (xml-escape arg) "</string>\n")))
-       "  </array>\n"
-       (when (some? interval)
-         (str "  <key>StartInterval</key><integer>" interval "</integer>\n"))
-       (when (some? calendar)
-         (if (vector? calendar)
-           (str "  <key>StartCalendarInterval</key>\n  <array>\n"
-                (apply str (map #(render-calendar-dict % "    ") calendar))
-                "  </array>\n")
-           (str "  <key>StartCalendarInterval</key>\n"
-                (render-calendar-dict calendar "  "))))
-       (when (some? keep-alive)
-         (str "  <key>KeepAlive</key>" (if keep-alive "<true/>" "<false/>") "\n"))
-       "  <key>RunAtLoad</key>" (if run-at-load "<true/>" "<false/>") "\n"
-       (when resolved-working-dir
-         (str "  <key>WorkingDirectory</key><string>" (xml-escape resolved-working-dir) "</string>\n"))
-       (when (seq env)
-         (str "  <key>EnvironmentVariables</key>\n  <dict>\n"
-              (apply str (for [[k v] (sort-by (comp str key) env)]
-                           (str "    <key>" (xml-escape (name k)) "</key><string>" (xml-escape v) "</string>\n")))
-              "  </dict>\n"))
-       (when resolved-stdout
-         (str "  <key>StandardOutPath</key><string>" (xml-escape resolved-stdout) "</string>\n"))
-       (when resolved-stderr
-         (str "  <key>StandardErrorPath</key><string>" (xml-escape resolved-stderr) "</string>\n"))
-       "</dict>\n</plist>\n"))
+(defn filter-profile [resources active-profile]
+  (let [prof (keyword active-profile)]
+    (filterv #(contains? (set (map keyword (:profiles %))) prof) resources)))
+
+(defn- expand-file-templates [r vars-map]
+  (let [tp (render-template (str (:path r)) vars-map)
+        tc (render-template (str (:content r)) vars-map)
+        missing (vec (distinct (concat (:missing tp) (:missing tc))))]
+    {:res (assoc r :path (:text tp) :content (:text tc)) :missing missing}))
+
+(defn validate-pull-units
+  "Pre-flight guard for units/pull.d/: refuses unsafe names, any elevation (Q9), and missing declared vars."
+  [units vars-map]
+  (let [bad-names (filterv #(not (valid-unit-name? (:name %))) units)
+        elevated  (filterv elevated? units)
+        missing-v (->> units
+                       (mapcat :vars)
+                       (filter #(placeholder-value? (get vars-map %)))
+                       distinct
+                       vec)]
+    (cond
+      (seq bad-names) {:ok? false :outcome :refused-unit
+                       :error (str "unsafe unit name refused: " (str/join ", " (map (comp pr-str :name) bad-names)))}
+      (seq elevated)  {:ok? false :outcome :refused-elevation
+                       :error (str "elevated privilege pull unit refused in unprivileged mode: "
+                                   (str/join ", " (map :name elevated)))}
+      (seq missing-v) {:ok? false :outcome :refused-vars
+                       :error (str "unresolved template variable(s): " (str/join ", " (map name missing-v))
+                                   " (override in local vars.edn)")}
+      :else           {:ok? true :units (vec units)})))
 
 (defn validate-matched
-  "Pre-flight guard: rejects elevated items (Q9), unsupported kinds, unresolved {{vars}},
-   invalid modes, unsafe package names/job labels, out-of-home paths/symlink escapes, and collisions."
-  ([matched home-dir expand-fn] (validate-matched matched home-dir expand-fn {}))
-  ([matched home-dir expand-fn vars-map]
+  "Pre-flight guard for matched :file resources and pull.d units:
+   rejects elevated items (Q9), unsupported kinds, unresolved {{vars}}, invalid modes,
+   out-of-home paths/symlink escapes, and duplicate paths."
+  ([matched home-dir expand-fn] (validate-matched matched home-dir expand-fn {} []))
+  ([matched home-dir expand-fn vars-map] (validate-matched matched home-dir expand-fn vars-map []))
+  ([matched home-dir expand-fn vars-map pull-units]
    (let [elevated   (filterv elevated? matched)
          bad-kinds  (filterv #(not (contains? supported-kinds (:type %))) matched)
-         expanded   (mapv #(expand-resource-templates % vars-map) matched)
+         expanded   (mapv #(expand-file-templates % vars-map) matched)
          missing-vs (vec (distinct (mapcat :missing expanded)))
-         items      (mapv :res expanded)
-         dirs       (mapv #(assoc % :resolved (expand-fn (:path %)) :mode-str (parse-mode (:mode %)))
-                          (filter #(= :dir (:type %)) items))
-         files      (mapv #(assoc % :resolved (expand-fn (:path %)) :mode-str (parse-mode (:mode %)))
-                          (filter #(= :file (:type %)) items))
-         lines      (mapv #(assoc % :resolved (expand-fn (:path %)) :position (or (:position %) :bottom))
-                          (filter #(= :line (:type %)) items))
-         bundles    (mapv #(assoc % :resolved (expand-fn (:dir %)))
-                          (filter #(= :bun-bundle (:type %)) items))
-         cmds       (filterv #(= :cmd (:type %)) items)
-         pkgs       (filterv #(= :package (:type %)) items)
-         raw-jobs   (filterv #(= :launch-agent (:type %)) items)
-         bad-labels (filterv #(not (valid-job-label? (:label %))) raw-jobs)
-         bad-progs  (filterv #(not (and (vector? (:program %))
-                                        (seq (:program %))
-                                        (every? (fn [a] (and (string? a) (not (str/blank? a)))) (:program %))))
-                             raw-jobs)
-         bad-scheds (filterv #(or (and (some? (:interval %))
-                                       (not (and (integer? (:interval %)) (pos? (:interval %)))))
-                                  (and (some? (:calendar %))
-                                       (not (valid-calendar-spec? (:calendar %))))
-                                  (and (nil? (:interval %))
-                                       (nil? (:calendar %))
-                                       (not (:keep-alive %))
-                                       (not (:run-at-load %))))
-                             raw-jobs)
-         jobs       (mapv (fn [j]
-                            (let [j2 (cond-> (assoc j :plist-path (expand-fn (str "~/Library/LaunchAgents/" (:label j) ".plist")))
-                                       (:working-dir j) (assoc :resolved-working-dir (expand-fn (:working-dir j)))
-                                       (:stdout j)      (assoc :resolved-stdout (expand-fn (:stdout j)))
-                                       (:stderr j)      (assoc :resolved-stderr (expand-fn (:stderr j))))]
-                              (assoc j2 :plist-content
-                                     (when (and (valid-job-label? (:label j2))
-                                                (vector? (:program j2))
-                                                (seq (:program j2))
-                                                (or (nil? (:calendar j2)) (valid-calendar-spec? (:calendar j2))))
-                                       (render-launch-agent-plist j2)))))
-                          raw-jobs)
-         job-paths  (mapcat (fn [j]
-                              (keep identity
-                                    [{:path (:label j) :resolved (:plist-path j)}
-                                     (when (:resolved-working-dir j) {:path (:working-dir j) :resolved (:resolved-working-dir j)})
-                                     (when (:resolved-stdout j)      {:path (:stdout j) :resolved (:resolved-stdout j)})
-                                     (when (:resolved-stderr j)      {:path (:stderr j) :resolved (:resolved-stderr j)})]))
-                            jobs)
-         bad-pkgs   (filterv #(not (valid-pkg-name? (:name %))) pkgs)
-         bad-modes  (filterv #(= ::invalid (:mode-str %)) (concat dirs files))
-         bad-lines  (filterv #(or (not (#{:top :bottom} (:position %)))
-                                  (str/includes? (str (:line %)) "\n")
-                                  (str/includes? (str (:line %)) "\r")) lines)
-         bad-cmds   (filterv #(or (str/blank? (str (:check %))) (str/blank? (str (:apply %)))) cmds)
-         out-home   (filterv #(not (within-home? home-dir (:resolved %)))
-                             (concat dirs files lines bundles job-paths))
+         files      (mapv #(assoc (:res %)
+                                  :resolved (expand-fn (:path (:res %)))
+                                  :mode-str (parse-mode (:mode (:res %))))
+                          expanded)
+         bad-modes  (filterv #(= ::invalid (:mode-str %)) files)
+         out-home   (filterv #(not (within-home? home-dir (:resolved %))) files)
          dup-files  (->> files (map :resolved) frequencies (filter #(> (val %) 1)) (map key) sort vec)
-         dup-dirs   (->> dirs (map :resolved) frequencies (filter #(> (val %) 1)) (map key) sort vec)
-         dup-lines  (->> lines (map (juxt :resolved :line)) frequencies (filter #(> (val %) 1)) (map key) vec)
-         dup-pkgs   (->> pkgs (map (juxt :pkg-kind :name)) frequencies (filter #(> (val %) 1)) (map key) sort vec)
-         dup-jobs   (->> jobs (map :label) frequencies (filter #(> (val %) 1)) (map key) sort vec)
-         line-coll  (vec (sort (set/intersection (set (map :resolved files)) (set (map :resolved lines)))))
-         job-coll   (vec (sort (set/intersection (set (map :plist-path jobs))
-                                                 (set (concat (map :resolved files) (map :resolved lines))))))]
+         u-valid    (validate-pull-units (or pull-units []) vars-map)]
      (cond
        (seq elevated)   {:ok? false :outcome :refused-elevation
                          :error (str "elevated privilege resource refused in unprivileged mode: "
-                                     (str/join ", " (map #(or (:id %) (:label %) (:name %) (:service %) (:path %) "unnamed") elevated)))}
+                                     (str/join ", " (map #(or (:id %) (:path %) "unnamed") elevated)))}
        (seq bad-kinds)  {:ok? false :outcome :refused-catalog
                          :error (str "unsupported resource kind: " (str/join ", " (map (comp name :type) bad-kinds)))}
        (seq missing-vs) {:ok? false :outcome :refused-vars
                          :error (str "unresolved template variable(s): " (str/join ", " (map name missing-vs))
                                      " (override in local vars.edn)")}
-       (seq bad-labels) {:ok? false :outcome :refused-job-label
-                         :error (str "unsafe background job label refused: " (str/join ", " (map (comp pr-str :label) bad-labels)))}
-       (seq bad-progs)  {:ok? false :outcome :refused-catalog
-                         :error "invalid launch-agent resource (requires non-empty :program vector of non-blank strings)"}
-       (seq bad-scheds) {:ok? false :outcome :refused-catalog
-                         :error "invalid launch-agent schedule (requires positive :interval, valid :calendar, :keep-alive, or :run-at-load)"}
        (seq bad-modes)  {:ok? false :outcome :refused-catalog
                          :error (str "invalid POSIX mode refused: " (str/join ", " (map (comp pr-str :mode) bad-modes)))}
-       (seq bad-lines)  {:ok? false :outcome :refused-catalog
-                         :error "invalid line resource (must be single-line with position :top or :bottom)"}
-       (seq bad-cmds)   {:ok? false :outcome :refused-catalog
-                         :error "invalid command resource (requires non-blank :check and :apply)"}
-       (seq bad-pkgs)   {:ok? false :outcome :refused-pkg-name
-                         :error (str "unsafe package identifier refused: " (str/join ", " (map (comp pr-str :name) bad-pkgs)))}
        (seq out-home)   {:ok? false :outcome :refused-path
                          :error (str "target path outside user home refused: "
-                                     (str/join ", " (map #(or (:path %) (:dir %)) out-home)))}
+                                     (str/join ", " (map :path out-home)))}
        (seq dup-files)  {:ok? false :outcome :refused-duplicate
                          :error (str "duplicate canonical target path refused: " (str/join ", " dup-files))}
-       (seq dup-dirs)   {:ok? false :outcome :refused-duplicate
-                         :error (str "duplicate directory declaration refused: " (str/join ", " dup-dirs))}
-       (seq line-coll)  {:ok? false :outcome :refused-duplicate
-                         :error (str "line resource collides with managed file path: " (str/join ", " line-coll))}
-       (seq job-coll)   {:ok? false :outcome :refused-duplicate
-                         :error (str "launch-agent plist collides with managed file/line path: " (str/join ", " job-coll))}
-       (seq dup-lines)  {:ok? false :outcome :refused-duplicate
-                         :error (str "duplicate line declaration refused: " (str/join ", " (map pr-str dup-lines)))}
-       (seq dup-pkgs)   {:ok? false :outcome :refused-duplicate
-                         :error (str "duplicate package declaration refused: " (str/join ", " (map pr-str dup-pkgs)))}
-       (seq dup-jobs)   {:ok? false :outcome :refused-duplicate
-                         :error (str "duplicate launch-agent label refused: " (str/join ", " dup-jobs))}
-       :else            {:ok? true :dirs dirs :files files :lines lines :bundles bundles :cmds cmds :packages pkgs :jobs jobs}))))
+       (not (:ok? u-valid)) u-valid
+       :else            {:ok? true :files files :units (:units u-valid)}))))
 
-;; --- Pure Line Splicer, Control Decider & State Transitions ---
-
-(defn apply-lines-to-text
-  "Pure idempotent line splicer & orphan-line pruner (D3-3 / @item-03-005, @item-03-006)."
-  [existing-text line-specs orphan-lines]
-  (let [drop-set (set orphan-lines)
-        initial  (if (or (nil? existing-text) (empty? existing-text))
-                   []
-                   (vec (remove drop-set (str/split-lines existing-text))))
-        final    (reduce (fn [acc {:keys [line position]}]
-                           (if (some #(= % line) acc)
-                             acc
-                             (if (= :top position)
-                               (into [line] acc)
-                               (conj acc line))))
-                         initial
-                         line-specs)]
-    (if (seq final) (str (str/join "\n" final) "\n") "")))
+;; --- Control Decider & State Transitions ---
 
 (defn decide-gate [status {:keys [force? check?]}]
   (if (and (:suspended? status) (not force?) (not check?))
@@ -559,26 +438,22 @@
     {:action :sync}))
 
 (defn decide-after-sync
-  [status {:keys [rev resources vars profile force? check? home-dir expand-fn now drift-interval-seconds]}]
-  (let [prof    (keyword profile)
-        matched (filter-profile resources prof)
-        valid   (validate-matched matched home-dir expand-fn (or vars {}))]
+  [status {:keys [rev resources pull-units vars profile os force? check? home-dir expand-fn now drift-interval-seconds]}]
+  (let [prof         (keyword profile)
+        matched      (filter-profile (or resources []) prof)
+        matched-u    (filter-units (or pull-units []) {:profile prof :os os})
+        valid        (validate-matched matched home-dir expand-fn (or vars {}) matched-u)]
     (if-not (:ok? valid)
       (assoc valid :action :refuse :rev rev)
-      (let [{:keys [dirs files lines bundles cmds packages jobs]} valid
+      (let [{:keys [files units]} valid
             target-inv      (set (map :resolved files))
             orphans         (vec (sort (set/difference (set (:inventory status)) target-inv)))
-            target-line-inv (set (map (juxt :resolved :line) lines))
-            orphan-lines    (vec (sort (set/difference (set (:line-inventory status)) target-line-inv)))
-            target-job-inv  (set (map :label jobs))
-            orphan-jobs     (vec (sort (set/difference (set (:job-inventory status)) target-job-inv)))
-            brewfile        (render-brewfile packages)
+            target-unit-inv (set (map :name units))
+            orphan-units    (vec (sort (set/difference (set (:unit-inventory status)) target-unit-inv)))
             expired?        (drift-expired? (:last-reconcile status) now drift-interval-seconds)
-            payload         {:rev rev :profile prof :dirs dirs :files files :lines lines
-                             :bundles bundles :cmds cmds :packages packages :jobs jobs :brewfile brewfile
+            payload         {:rev rev :profile prof :files files :units units
                              :target-inv target-inv :orphans orphans
-                             :target-line-inv target-line-inv :orphan-lines orphan-lines
-                             :target-job-inv target-job-inv :orphan-jobs orphan-jobs}]
+                             :target-unit-inv target-unit-inv :orphan-units orphan-units}]
         (cond
           check?
           (assoc payload :action :preview)
@@ -604,7 +479,7 @@
                      files)]
     (assoc base :prunes (filterv #(not= ::absent (get existing-map % ::absent)) orphans))))
 
-(defn evolve [status {:keys [type rev profile inventory line-inventory job-inventory path now error]}]
+(defn evolve [status {:keys [type rev profile inventory unit-inventory path now error]}]
   (let [st (normalize-status status)]
     (case type
       :suspend     (assoc st :suspended? true)
@@ -616,18 +491,16 @@
                     :last-applied-rev rev :last-attempted-rev rev
                     :last-applied-profile profile
                     :inventory (set inventory)
-                    :line-inventory (set (or line-inventory (:line-inventory st)))
-                    :job-inventory (set (or job-inventory (:job-inventory st)))
+                    :unit-inventory (set (or unit-inventory (:unit-inventory st)))
                     :last-reconcile now :error nil}
       :failed      (assoc st :ready? false :last-attempted-rev rev
                           :inventory (set (or inventory (:inventory st)))
-                          :line-inventory (set (or line-inventory (:line-inventory st)))
-                          :job-inventory (set (or job-inventory (:job-inventory st)))
+                          :unit-inventory (set (or unit-inventory (:unit-inventory st)))
                           :last-reconcile now :error error))))
 
 (defn format-status [status]
-  (let [{:keys [ready? suspended? last-applied-rev last-reconcile error inventory]} (normalize-status status)
-        line (format "READY: %-5s | SUSPENDED: %-5s | REV: %-8s | MANAGED FILES: %d | LAST: %s"
+  (let [{:keys [ready? suspended? last-applied-rev last-reconcile error inventory unit-inventory]} (normalize-status status)
+        line (format "READY: %-5s | SUSPENDED: %-5s | REV: %-8s | MANAGED FILES: %d | UNITS: %d | LAST: %s"
                      (boolean ready?) (boolean suspended?) (or last-applied-rev "none")
-                     (count inventory) (or last-reconcile "never"))]
+                     (count inventory) (count unit-inventory) (or last-reconcile "never"))]
     (if error (str line "\nERROR: " error) line)))

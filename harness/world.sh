@@ -206,6 +206,7 @@ bb_air() {
   HOME="$WORLD_DIR/air" WORLD_HOST="air" \
     BB_FLUX_REPO="$WORLD_DIR/air/bb-flux" \
     BB_FLUX_PROFILE="workstation" \
+    BB_FLUX_OS="darwin" \
     PATH="$WORLD_BIN:$PATH" \
     "$BB_BIN" --config "$IMPL_BB_EDN" "$@"
 }
@@ -214,6 +215,7 @@ bb_mini() {
   HOME="$WORLD_DIR/mini" WORLD_HOST="mini" \
     BB_FLUX_REPO="$WORLD_DIR/mini/bb-flux" \
     BB_FLUX_PROFILE="compact" \
+    BB_FLUX_OS="darwin" \
     PATH="$WORLD_BIN:$PATH" \
     "$BB_BIN" --config "$IMPL_BB_EDN" "$@"
 }
@@ -266,10 +268,14 @@ log_stage "0" "Bootstrap Real Git, OpenSSH, ssh-agent, HTTP Vault & Simulators"
 mkdir -p "$WORLD_DIR/seed-clone"
 /usr/bin/git init -q -b main "$WORLD_DIR/seed-clone"
 cp "$STATE_EDN" "$WORLD_DIR/seed-clone/state.edn"
+UNITS_SRC="$(dirname "$STATE_EDN")/units"
+if [ -d "$UNITS_SRC" ]; then
+  cp -a "$UNITS_SRC" "$WORLD_DIR/seed-clone/units"
+fi
 /usr/bin/git -C "$WORLD_DIR/seed-clone" config user.name "World Builder"
 /usr/bin/git -C "$WORLD_DIR/seed-clone" config user.email "world@example.invalid"
-/usr/bin/git -C "$WORLD_DIR/seed-clone" add state.edn
-/usr/bin/git -C "$WORLD_DIR/seed-clone" commit -q -m "Seed desired-state catalog"
+/usr/bin/git -C "$WORLD_DIR/seed-clone" add -A
+/usr/bin/git -C "$WORLD_DIR/seed-clone" commit -q -m "Seed desired-state catalog and drop-in units"
 /usr/bin/git -C "$WORLD_DIR/seed-clone" remote add origin "$WORLD_DIR/origin.git"
 /usr/bin/git -C "$WORLD_DIR/seed-clone" push -q -u origin main
 rm -rf "$WORLD_DIR/seed-clone"

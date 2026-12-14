@@ -1,18 +1,14 @@
-;; Example Slices 01 + 02 desired-state catalog (plain EDN output of bb-flux.core DSL).
-;; All automated entries run strictly unprivileged (Q9); elevated items are refused
-;; unattended and printed by `bb manual`.
+;; Example minimal desired-state catalog (plain EDN output of bb-flux.core DSL).
+;; Small templated dotfiles live here as :file entries; tool/service convergence
+;; lives in numbered executable drop-in units under units/pull.d/ and units/push.d/.
 {:hosts {"macbook-pro" :workstation
-         "mac-mini"    :compact}
+         "mac-mini"    :compact
+         "thinkpad-t480" :ubuntu-t480}
  :resources
- [{:type :package :pkg-kind :tap  :name "borkdude/brew"          :profiles #{:workstation :compact}}
-  {:type :package :pkg-kind :brew :name "borkdude/brew/babashka" :profiles #{:workstation :compact}}
-  {:type :package :pkg-kind :brew :name "ripgrep"                :profiles #{:workstation :compact}}
-  {:type :package :pkg-kind :cask :name "ghostty"                :profiles #{:workstation}}
-
-  {:id       "shell-aliases"
+ [{:id       "shell-aliases"
    :type     :file
    :path     "~/.config/bb-flux/aliases.sh"
-   :profiles #{:workstation :compact}
+   :profiles #{:workstation :compact :ubuntu-t480}
    :content  "alias ll='ls -la'\n"}
 
   {:id       "workstation-editor-dropin"

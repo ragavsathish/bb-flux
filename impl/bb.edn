@@ -1,12 +1,12 @@
 {:paths ["src" "test"]
  :tasks
- {reconcile {:doc      "Pull main and reconcile if revision changed or drift interval expired (--force, --check)"
+ {reconcile {:doc      "Pull main and reconcile :file dotfiles + units/pull.d/ (--force, --check)"
              :requires ([bb-flux.shell :as shell])
              :task     (apply shell/-main "reconcile" *command-line-args*)}
 
-  check     {:doc      "Non-destructive preview of planned file, dir, line, package, bundle, and cmd changes"
+  check     {:doc      "Non-destructive preview of planned :file changes and units/pull.d/ check results"
              :requires ([bb-flux.shell :as shell])
-             :task     (shell/-main "check")}
+             :task     (apply shell/-main "check" *command-line-args*)}
 
   status    {:doc      "Show single-line reconciliation status summary"
              :requires ([bb-flux.shell :as shell])
@@ -20,29 +20,30 @@
              :requires ([bb-flux.shell :as shell])
              :task     (shell/-main "resume")}
 
-  enroll    {:doc      "Idempotently enroll user-scope state dir and LaunchAgent plist (no sudo)"
+  enroll    {:doc      "Idempotently enroll user-scope state dir and scheduler (macOS LaunchAgent or Ubuntu systemd --user timer; no sudo)"
              :requires ([bb-flux.shell :as shell])
-             :task     (shell/-main "enroll")}
+             :task     (apply shell/-main "enroll" *command-line-args*)}
 
-  manual    {:doc      "Show read-only elevated/manual-only checklist for the active profile (Q9)"
+  manual    {:doc      "Show read-only privileged units/push.d/ checklist for the active profile (Q9)"
              :requires ([bb-flux.shell :as shell])
-             :task     (shell/-main "manual")}
+             :task     (apply shell/-main "manual" *command-line-args*)}
 
-  push      {:doc      "Explicit interactive operator push for elevated :manual steps (1 sudo -v session per host)"
+  push      {:doc      "Explicit interactive operator push for privileged units/push.d/ (1 sudo -v session per host)"
              :requires ([bb-flux.shell :as shell])
              :task     (apply shell/-main "push" *command-line-args*)}
 
-  sync-vars {:doc      "Securely copy local untracked vars.edn to a fleet host over fingerprint/agent SSH (--host <name>, --dry-run)"
+  sync-vars {:doc      "Securely copy local untracked vars.edn to a fleet host over agent-authenticated SSH (--host <name>, --dry-run)"
              :requires ([bb-flux.shell :as shell])
              :task     (apply shell/-main "sync-vars" *command-line-args*)}
 
-  test      {:doc      "Run Slices 01–05 acceptance tests + 18 adversarial probes"
+  test      {:doc      "Run all acceptance tests, Ubuntu T480 unit tests, and adversarial probes"
              :requires ([clojure.test :as t]
                         [bb-flux.reconciliation-core-test]
                         [bb-flux.bootstrap-fleet-test]
                         [bb-flux.convergers-and-manual-push-test]
                         [bb-flux.world-harness-test]
                         [bb-flux.scheduled-user-jobs-test]
+                        [bb-flux.ubuntu-units-test]
                         [bb-flux.adversarial-probes-test])
              :task     (let [{:keys [fail error]}
                              (t/run-tests 'bb-flux.reconciliation-core-test
@@ -50,10 +51,11 @@
                                           'bb-flux.convergers-and-manual-push-test
                                           'bb-flux.world-harness-test
                                           'bb-flux.scheduled-user-jobs-test
+                                          'bb-flux.ubuntu-units-test
                                           'bb-flux.adversarial-probes-test)]
                          (when (pos? (+ fail error))
                            (System/exit 1)))}
 
-  test-evidence {:doc      "Run Slices 01–05 acceptance tests + 18 adversarial probes + real state.edn checks and record evidence/test-results.json"
+  test-evidence {:doc      "Run full test suite + real catalog & units checks and record evidence/test-results.json"
                  :requires ([bb-flux.evidence-runner :as ev])
                  :task     (ev/run-and-record!)}}}

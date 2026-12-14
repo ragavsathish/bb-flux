@@ -1,12 +1,17 @@
 (ns bb-flux.convergers-and-manual-push-test
-  "Acceptance tests for Slice 03 (@item-03-001..@item-03-010):
-   template vars + local overrides, dir/file POSIX modes, idempotent line splicing & line pruning,
-   unprivileged bun-bundle & check-apply cmd convergers, and Pull-vs-Sudo-Push separation."
+  "Acceptance tests for Slice 03 (@item-03-001..@item-03-010) using the simplified
+   Kairos drop-in unit architecture (units/pull.d/ and units/push.d/) + :file dotfiles."
   (:require [babashka.fs :as fs]
             [bb-flux.core :as core]
             [bb-flux.shell :as shell]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]))
+
+(defn- repo-root []
+  (let [cwd (fs/canonicalize (fs/cwd))]
+    (if (fs/exists? (fs/path cwd "state.edn"))
+      (str cwd)
+      (str (fs/canonicalize (fs/path cwd ".."))))))
 
 (defn- with-temp-env [f]
   (let [root (str (fs/create-temp-dir {:prefix "bb-flux-s3-"}))
@@ -20,6 +25,23 @@
 
 (defn- mem-sync [rev catalog]
   (fn [_check?] {:ok? true :rev rev :catalog catalog}))
+
+(defn- copy-real-unit! [repo kind fname]
+  (let [subdir (if (= kind :push) "push.d" "pull.d")
+        src    (fs/path (repo-root) "units" subdir fname)
+        dst    (fs/path repo "units" subdir fname)]
+    (fs/create-dirs (fs/parent dst))
+    (fs/copy src dst {:replace-existing true})
+    (fs/set-posix-file-permissions dst "rwxr-xr-x")
+    (str dst)))
+
+(defn- write-unit! [repo kind fname body]
+  (let [subdir (if (= kind :push) "push.d" "pull.d")
+        dst    (str (fs/path repo "units" subdir fname))]
+    (fs/create-dirs (fs/parent dst))
+    (spit dst body)
+    (fs/set-posix-file-permissions dst "rwxr-xr-x")
+    dst))
 
 (deftest ^{:items ["item-03-001"]} item-03-001-local-vars-override-and-expand
   (testing "@item-03-001: local vars.edn overrides catalog defaults and substitutes {{var}}"
@@ -38,9 +60,9 @@
                               (pr-str {:mini-host "mini.ts.net"
                                        :mini-user "ragav"
                                        :keeper-sock "/Users/ragav/.keeper/agent.sock"}))
-          (let [r (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
-                                     :sync-fn (mem-sync "r1" cat)})
-                p (shell/expand-path home "~/.ssh/config.d/keeper-mini")
+          (let [r    (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
+                                        :sync-fn (mem-sync "r1" cat)})
+                p    (shell/expand-path home "~/.ssh/config.d/keeper-mini")
                 body (slurp p)]
             (is (= 0 (:exit r)))
             (is (= :reconciled (:outcome r)))
@@ -66,29 +88,31 @@
           (is (not (fs/exists? (shell/expand-path home "~/.config/good.txt")))))))))
 
 (deftest ^{:items ["item-03-003"]} item-03-003-dirs-and-files-converge-posix-modes-idempotently
-  (testing "@item-03-003: :dir and :file converge explicit POSIX permissions idempotently"
+  (testing "@item-03-003: :file and 20-ssh-config.sh/30-zsh-config.sh units converge explicit POSIX modes idempotently"
     (with-temp-env
       (fn [{:keys [home repo]}]
+        (copy-real-unit! repo :pull "20-ssh-config.sh")
+        (copy-real-unit! repo :pull "30-zsh-config.sh")
         (let [cat (core/catalog
                     (core/profile :workstation
-                      (core/dir "~/.ssh/config.d" :mode "rwx------")
-                      (core/dir "~/.config/zsh" :mode "0700")
                       (core/file "~/.ssh/config.d/keeper-mini" "Host mini\n" :mode "rw-------")))
               r1  (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
                                      :sync-fn (mem-sync "r1" cat)})
               d1  (shell/expand-path home "~/.ssh/config.d")
               d2  (shell/expand-path home "~/.config/zsh")
               f1  (shell/expand-path home "~/.ssh/config.d/keeper-mini")]
-          (is (= 0 (:exit r1)))
+          (is (= 0 (:exit r1)) (:output r1))
           (is (fs/directory? d1))
+          (is (fs/directory? d2))
           (is (= "rwx------" (fs/posix->str (fs/posix-file-permissions d1))))
           (is (= "rwx------" (fs/posix->str (fs/posix-file-permissions d2))))
           (is (= "rw-------" (fs/posix->str (fs/posix-file-permissions f1))))
-          ;; Second forced pass performs 0 redundant writes
+          ;; Second forced pass performs 0 redundant writes and 0 unit applies
           (let [r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true
                                       :sync-fn (mem-sync "r1" cat)})]
             (is (= 0 (:exit r2)))
-            (is (= 0 (:writes r2))))
+            (is (= 0 (:writes r2)))
+            (is (empty? (:units-applied r2))))
           ;; Permission drift on an unchanged file is repaired on force
           (fs/set-posix-file-permissions f1 "rw-r--r--")
           (let [r3 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true
@@ -98,37 +122,31 @@
             (is (= "rw-------" (fs/posix->str (fs/posix-file-permissions f1))))))))))
 
 (deftest ^{:items ["item-03-004"]} item-03-004-invalid-mode-or-out-of-home-dir-refused
-  (testing "@item-03-004: invalid POSIX mode or out-of-home dir/bun-bundle refused pre-flight"
+  (testing "@item-03-004: invalid POSIX mode or out-of-home path refused pre-flight"
     (with-temp-env
       (fn [{:keys [home repo]}]
-        (let [bad-mode (core/catalog (core/profile :workstation (core/dir "~/.config/zsh" :mode "7777")))
-              bad-dir  (core/catalog (core/profile :workstation (core/dir "/tmp/escape-dir")))
-              bad-bun  (core/catalog (core/profile :workstation (core/bun-bundle "/tmp/escape-bun")))
+        (let [bad-mode (core/catalog (core/profile :workstation (core/file "~/.config/x" "a\n" :mode "7777")))
+              bad-path (core/catalog (core/profile :workstation (core/file "/tmp/escape-file" "a\n")))
               r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :sync-fn (mem-sync "r1" bad-mode)})
-              r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :sync-fn (mem-sync "r1" bad-dir)})
-              r3 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :sync-fn (mem-sync "r1" bad-bun)})]
+              r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :sync-fn (mem-sync "r1" bad-path)})]
           (is (= :refused-catalog (:outcome r1)))
-          (is (= :refused-path (:outcome r2)))
-          (is (= :refused-path (:outcome r3))))))))
+          (is (= :refused-path (:outcome r2))))))))
 
 (deftest ^{:items ["item-03-005"]} item-03-005-lines-splice-top-and-bottom-idempotently
-  (testing "@item-03-005: :line splices at :top and :bottom without clobbering unmanaged lines"
+  (testing "@item-03-005: 20-ssh-config.sh and 30-zsh-config.sh splice top/bottom lines idempotently without clobbering unmanaged content"
     (with-temp-env
       (fn [{:keys [home repo]}]
+        (copy-real-unit! repo :pull "20-ssh-config.sh")
+        (copy-real-unit! repo :pull "30-zsh-config.sh")
         (let [ssh-cfg (shell/expand-path home "~/.ssh/config")
               zshrc   (shell/expand-path home "~/.zshrc")]
           (shell/atomic-spit! ssh-cfg "Host work\n  HostName work.internal\n")
           (shell/atomic-spit! zshrc "# existing user zshrc\nexport EDITOR=vim\n")
-          (let [cat (core/catalog
-                      (core/profile :workstation
-                        (core/line "~/.ssh/config" "Include config.d/*" :position :top)
-                        (core/line "~/.zshrc" "[ -f ~/.config/zsh/keeper.zsh ] && source ~/.config/zsh/keeper.zsh")
-                        (core/line "~/.zshrc" "[ -f ~/.config/zsh/bun-global.zsh ] && source ~/.config/zsh/bun-global.zsh")))
-                r1  (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
-                                       :sync-fn (mem-sync "r1" cat)})
-                r2  (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true
-                                       :sync-fn (mem-sync "r1" cat)})]
-            (is (= 0 (:exit r1)))
+          (let [r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
+                                      :sync-fn (mem-sync "r1" (core/catalog))})
+                r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true
+                                      :sync-fn (mem-sync "r1" (core/catalog))})]
+            (is (= 0 (:exit r1)) (:output r1))
             (is (= "Include config.d/*" (first (str/split-lines (slurp ssh-cfg)))))
             (is (str/includes? (slurp ssh-cfg) "Host work"))
             (is (= ["# existing user zshrc"
@@ -137,90 +155,97 @@
                     "[ -f ~/.config/zsh/bun-global.zsh ] && source ~/.config/zsh/bun-global.zsh"]
                    (str/split-lines (slurp zshrc))))
             (is (= 0 (:exit r2)))
-            (is (= 0 (:writes r2)))))))))
+            (is (empty? (:units-applied r2)))))))))
 
 (deftest ^{:items ["item-03-006"]} item-03-006-orphan-line-pruned-without-deleting-host-file
-  (testing "@item-03-006: removing a :line prunes only that line and keeps unmanaged content intact"
+  (testing "@item-03-006: switching profile away from 30-zsh-config.sh prunes only its managed lines and keeps unmanaged content intact"
     (with-temp-env
       (fn [{:keys [home repo]}]
+        (copy-real-unit! repo :pull "30-zsh-config.sh")
         (let [zshrc (shell/expand-path home "~/.zshrc")]
-          (shell/atomic-spit! zshrc "# user line\n")
-          (let [cat1 (core/catalog
-                       (core/profile :workstation
-                         (core/line "~/.zshrc" "source ~/.config/zsh/keeper.zsh")
-                         (core/line "~/.zshrc" "source ~/.config/zsh/bun-global.zsh")))
-                cat2 (core/catalog
-                       (core/profile :workstation
-                         (core/line "~/.zshrc" "source ~/.config/zsh/keeper.zsh")))
-                r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :sync-fn (mem-sync "r1" cat1)})
-                r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :sync-fn (mem-sync "r2" cat2)})]
-            (is (= 0 (:exit r1)))
-            (is (= 0 (:exit r2)))
+          (shell/atomic-spit! zshrc "# user line\nexport KEEP=1\n")
+          (let [r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
+                                      :sync-fn (mem-sync "r1" (core/catalog))})
+                r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :compact
+                                      :sync-fn (mem-sync "r1" (core/catalog))})]
+            (is (= 0 (:exit r1) (:exit r2)))
             (is (fs/exists? zshrc))
-            (is (= ["# user line" "source ~/.config/zsh/keeper.zsh"] (str/split-lines (slurp zshrc))))
-            (is (= [[zshrc "source ~/.config/zsh/bun-global.zsh"]] (:pruned-lines r2)))))))))
+            (is (= ["# user line" "export KEEP=1"] (str/split-lines (slurp zshrc))))
+            (is (= ["30-zsh-config.sh"] (:pruned-units r2)))))))))
 
 (deftest ^{:items ["item-03-007"]} item-03-007-unprivileged-bun-bundle-converges-idempotently
-  (testing "@item-03-007: :bun-bundle installs once and skips redundant install on second pass"
+  (testing "@item-03-007: 40-bun-global.sh installs once and skips redundant install on second forced pass (SHA-256 stamp)"
     (with-temp-env
-      (fn [{:keys [home repo]}]
-        (let [installed (atom #{})
-              calls     (atom 0)
-              bun-fn    (fn [dir]
-                          (swap! calls inc)
-                          (if (contains? @installed dir)
-                            {:ok? true :installed? false}
-                            (do (swap! installed conj dir) {:ok? true :installed? true})))
-              cat       (core/catalog
-                          (core/profile :workstation
-                            (core/file "~/mac-setup/bun-global/package.json" "{\"name\":\"global-cli-tools\"}\n")
-                            (core/bun-bundle "~/mac-setup/bun-global")))
-              r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
-                                    :sync-fn (mem-sync "r1" cat) :bun-fn bun-fn})
-              r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true
-                                    :sync-fn (mem-sync "r1" cat) :bun-fn bun-fn})]
-          (is (= 0 (:exit r1)))
-          (is (= 1 (:bundles-installed r1)))
-          (is (= 0 (:exit r2)))
-          (is (= 0 (:bundles-installed r2)))
-          (is (= 2 @calls)))))))
-
-(deftest ^{:items ["item-03-008"]} item-03-008-unprivileged-cmd-check-then-apply-and-sudo-refusal
-  (testing "@item-03-008: unprivileged :cmd runs apply only when check fails, and refuses sudo commands"
-    (with-temp-env
-      (fn [{:keys [home repo]}]
-        (let [marker (str (fs/path home "lima-started"))
+      (fn [{:keys [root home repo]}]
+        (copy-real-unit! repo :pull "40-bun-global.sh")
+        (let [fbin   (str (fs/path root "fake-bin"))
+              bun-sh (str (fs/path fbin "bun"))
+              log    (str (fs/path root "bun.log"))
               cat    (core/catalog
                        (core/profile :workstation
-                         (core/cmd "Start Lima" (str "test -f " marker) (str "touch " marker))))
-              r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :sync-fn (mem-sync "r1" cat)})
-              r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true :sync-fn (mem-sync "r1" cat)})
-              sudo-cat (core/catalog
-                         (core/profile :compact
-                           (core/cmd "Keep awake" "false" "sudo pmset -a sleep 0")))
-              r3 (shell/reconcile! {:home-dir home :repo-dir repo :profile :compact :sync-fn (mem-sync "r1" sudo-cat)})]
-          (is (= 0 (:exit r1)))
-          (is (= 1 (:cmds-applied r1)))
-          (is (fs/exists? marker))
-          (is (= 0 (:exit r2)))
-          (is (= 0 (:cmds-applied r2)))
-          (is (= 1 (:exit r3)))
-          (is (= :refused-elevation (:outcome r3))))))))
+                         (core/file "~/mac-setup/bun-global/package.json" "{\"name\":\"global-cli-tools\"}\n")))
+              run-u  (fn [u act env-map]
+                       (shell/run-unit! u act (assoc env-map "PATH" (str fbin ":" (System/getenv "PATH")))))]
+          (fs/create-dirs fbin)
+          (spit bun-sh (str "#!/usr/bin/env bash\necho install >> " log "\nmkdir -p node_modules\n"))
+          (fs/set-posix-file-permissions bun-sh "rwxr-xr-x")
+          (let [r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
+                                      :sync-fn (mem-sync "r1" cat) :unit-fn run-u})
+                r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true
+                                      :sync-fn (mem-sync "r1" cat) :unit-fn run-u})]
+            (is (= 0 (:exit r1)) (:output r1))
+            (is (= ["40-bun-global.sh"] (:units-applied r1)))
+            (is (= 0 (:exit r2)))
+            (is (empty? (:units-applied r2)))
+            (is (= ["40-bun-global.sh"] (:units-ok r2)))
+            (is (= 1 (count (str/split-lines (slurp log)))))))))))
 
-(deftest ^{:items ["item-03-009"]} item-03-009-manual-section-non-blocking-for-pull
-  (testing "@item-03-009: :manual sudo steps never block automated pull and appear in read-only manual checklist"
+(deftest ^{:items ["item-03-008"]} item-03-008-unprivileged-cmd-check-then-apply-and-sudo-refusal
+  (testing "@item-03-008: unprivileged pull unit runs apply only when check returns 1 (DRIFT), skips on 0/2, and refuses sudo pre-flight"
     (with-temp-env
       (fn [{:keys [home repo]}]
+        (let [marker (str (fs/path home "lima-started"))]
+          (write-unit! repo :pull "50-marker.sh"
+                       (str "#!/usr/bin/env bash\n"
+                            "# bb-flux-profiles: workstation\n"
+                            "case \"$1\" in\n"
+                            "  check) [ -f \"" marker "\" ] && exit 0 || exit 1 ;;\n"
+                            "  apply) touch \"" marker "\"; exit 0 ;;\n"
+                            "esac\n"))
+          (write-unit! repo :pull "55-skip.sh"
+                       (str "#!/usr/bin/env bash\n"
+                            "# bb-flux-profiles: workstation\n"
+                            "exit 2\n"))
+          (let [r1 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation
+                                      :sync-fn (mem-sync "r1" (core/catalog))})
+                r2 (shell/reconcile! {:home-dir home :repo-dir repo :profile :workstation :force? true
+                                      :sync-fn (mem-sync "r1" (core/catalog))})]
+            (is (= 0 (:exit r1)) (:output r1))
+            (is (= ["50-marker.sh"] (:units-applied r1)))
+            (is (= ["55-skip.sh"] (:units-skipped r1)))
+            (is (fs/exists? marker))
+            (is (= 0 (:exit r2)))
+            (is (empty? (:units-applied r2)))
+            (is (= ["50-marker.sh"] (:units-ok r2))))
+          ;; Sudo pull unit is refused pre-flight (Q9)
+          (write-unit! repo :pull "99-sudo-bad.sh"
+                       (str "#!/usr/bin/env bash\n"
+                            "# bb-flux-profiles: compact\n"
+                            "case \"$1\" in check) exit 1 ;; apply) sudo pmset -a sleep 0 ;; esac\n"))
+          (let [r3 (shell/reconcile! {:home-dir home :repo-dir repo :profile :compact
+                                      :sync-fn (mem-sync "r1" (core/catalog))})]
+            (is (= 1 (:exit r3)))
+            (is (= :refused-elevation (:outcome r3)))))))))
+
+(deftest ^{:items ["item-03-009"]} item-03-009-manual-section-non-blocking-for-pull
+  (testing "@item-03-009: units/push.d/ sudo units never block automated pull and surface in read-only manual checklist"
+    (with-temp-env
+      (fn [{:keys [home repo]}]
+        (copy-real-unit! repo :push "20-macos-mini-tailscale.sh")
+        (copy-real-unit! repo :push "30-macos-mini-pmset.sh")
         (let [cat (core/catalog
                     (core/profile :compact
-                      (core/file "~/.config/mini.conf" "ok=true\n"))
-                    (core/manual
-                      {:type :brew-service :host "mini" :profiles #{:compact} :service "tailscale" :sudo? true}
-                      {:type :cmd :host "mini" :profiles #{:compact}
-                       :name "Keep Mac mini awake"
-                       :check "pmset -g custom | grep -q 'sleep[[:space:]]*0'"
-                       :apply "sudo pmset -a sleep 0 disksleep 0 autorestart 1 womp 1"
-                       :sudo? true}))
+                      (core/file "~/.config/mini.conf" "ok=true\n")))
               r   (shell/reconcile! {:home-dir home :repo-dir repo :profile :compact
                                      :sync-fn (mem-sync "r1" cat)})
               m   (shell/manual! {:home-dir home :repo-dir repo :profile :compact :catalog cat})]
@@ -228,39 +253,36 @@
           (is (= :reconciled (:outcome r)))
           (is (= 0 (:exit m)))
           (is (= 2 (count (:items m))))
-          (is (str/includes? (:output m) "sudo brew services start tailscale"))
-          (is (str/includes? (:output m) "sudo pmset -a sleep 0")))))))
+          (is (str/includes? (:output m) "20-macos-mini-tailscale.sh"))
+          (is (str/includes? (:output m) "30-macos-mini-pmset.sh")))))))
 
 (deftest ^{:items ["item-03-010"]} item-03-010-explicit-manual-push-dry-run-and-idempotent-apply
-  (testing "@item-03-010: bb push previews in --dry-run and executes idempotently when invoked"
+  (testing "@item-03-010: bb push previews push.d units in --dry-run and executes idempotently when invoked"
     (with-temp-env
       (fn [{:keys [home repo]}]
-        (let [cat (core/catalog
-                    (core/manual
-                      {:type :brew-service :host "mini" :profiles #{:compact} :service "tailscale" :sudo? true}
-                      {:type :cmd :host "mini" :profiles #{:compact}
-                       :name "Keep Mac mini awake"
-                       :check "pmset -g custom | grep -q 'sleep[[:space:]]*0'"
-                       :apply "sudo pmset -a sleep 0 disksleep 0 autorestart 1 womp 1"
-                       :sudo? true}))
-              ran (atom [])
-              done (atom #{})
-              push-fn (fn [st]
-                        (swap! ran conj (:name st))
-                        (if (contains? @done (:name st))
-                          {:ok? true :applied? false}
-                          (do (swap! done conj (:name st)) {:ok? true :applied? true})))
-              dry (shell/push! {:home-dir home :repo-dir repo :catalog cat
-                                :target-host "mini" :dry-run? true :push-fn push-fn})]
+        (copy-real-unit! repo :push "20-macos-mini-tailscale.sh")
+        (copy-real-unit! repo :push "30-macos-mini-pmset.sh")
+        (let [done     (atom #{})
+              sessions (atom 0)
+              chk-fn   (fn [u _ _] {:status (if (contains? @done (:name u)) :ok :drift)})
+              batch-fn (fn [_ _]
+                         (swap! sessions inc)
+                         (swap! done into ["20-macos-mini-tailscale.sh" "30-macos-mini-pmset.sh"])
+                         {:ok? true})
+              dry      (shell/push! {:home-dir home :repo-dir repo :catalog (core/catalog)
+                                     :target-host "mini" :dry-run? true
+                                     :push-check-fn chk-fn :batch-push-fn batch-fn})]
           (is (= 0 (:exit dry)))
           (is (= :preview (:outcome dry)))
-          (is (empty? @ran))
+          (is (= 0 @sessions))
           (is (str/includes? (:output dry) "[PUSH-DRY ]"))
-          (let [p1 (shell/push! {:home-dir home :repo-dir repo :catalog cat
-                                 :target-host "mini" :push-fn push-fn})
-                p2 (shell/push! {:home-dir home :repo-dir repo :catalog cat
-                                 :target-host "mini" :push-fn push-fn})]
+          (let [p1 (shell/push! {:home-dir home :repo-dir repo :catalog (core/catalog)
+                                 :target-host "mini" :push-check-fn chk-fn :batch-push-fn batch-fn})
+                p2 (shell/push! {:home-dir home :repo-dir repo :catalog (core/catalog)
+                                 :target-host "mini" :push-check-fn chk-fn :batch-push-fn batch-fn})]
             (is (= 0 (:exit p1)))
             (is (= 2 (:applied p1)))
+            (is (= 1 (:sessions p1)))
             (is (= 0 (:exit p2)))
-            (is (= 0 (:applied p2)))))))))
+            (is (= 0 (:applied p2)))
+            (is (= 0 (:sessions p2)))))))))
